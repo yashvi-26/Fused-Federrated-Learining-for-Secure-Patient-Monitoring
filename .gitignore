@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Raw archives: data/ckd.arff is fetched by src/data.py, archives need not be tracked
+data/*.zip
+data/*.rar
+
+# Personal screenshot of the evaluation email - not part of the project
+WhatsApp Image*.jpeg
+
+.tokensave/
+.headroom_wrap_marker.json

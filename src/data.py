@@ -1,0 +1,148 @@
+"""UCI Chronic Kidney Disease (ID 336) loader + federated partitioners.
+
+The raw ARFF is malformed in three distinct ways; see clean_rows() for the
+exact anomalies and the rule that fixes all of them.
+"""
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+ARFF = ROOT / "data" / "Chronic_Kidney_Disease" / "chronic_kidney_disease.arff"
+
+# 24 features + class, in file order. 'sg','al','su' are declared nominal in the
+# ARFF header but are genuinely ordered, so we treat them as numeric.
+COLUMNS = ["age", "bp", "sg", "al", "su", "rbc", "pc", "pcc", "ba", "bgr", "bu",
+           "sc", "sod", "pot", "hemo", "pcv", "wbcc", "rbcc", "htn", "dm",
+           "cad", "appet", "pe", "ane", "class"]
+NUMERIC = ["age", "bp", "sg", "al", "su", "bgr", "bu", "sc", "sod", "pot",
+           "hemo", "pcv", "wbcc", "rbcc"]
+CATEGORICAL = ["rbc", "pc", "pcc", "ba", "htn", "dm", "cad", "appet", "pe", "ane"]
+# Binary categoricals -> 1 encodes the clinically abnormal / present state.
+POSITIVE_LEVEL = {"rbc": "abnormal", "pc": "abnormal", "pcc": "present",
+                  "ba": "present", "htn": "yes", "dm": "yes", "cad": "yes",
+                  "appet": "poor", "pe": "yes", "ane": "yes"}
+
+
+def clean_rows(path=ARFF):
+    """Parse the @data section into 400 rows x 25 fields.
+
+    Three anomalies in the UCI file, all fixed by one rule (drop empty tokens):
+      * 15 rows carry embedded TAB characters (e.g. ",\tno," and "\t?")
+      * 2 rows end with a trailing comma  -> 26 fields, last one empty
+      * 1 row (line 370) has a spurious empty field mid-row ("no,,no")
+    Missing values are '?' everywhere, never empty, so an empty token is always
+    junk and can be dropped unconditionally.
+    """
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    start = next(i for i, l in enumerate(lines) if l.strip().lower() == "@data")
+
+    rows = []
+    for raw in lines[start + 1:]:
+        line = raw.replace("\t", "")
+        if not line.strip():
+            continue
+        tokens = [t.strip() for t in line.split(",")]
+        tokens = [t for t in tokens if t != ""]          # the one rule
+        if len(tokens) != len(COLUMNS):
+            raise ValueError(f"expected {len(COLUMNS)} fields, got {len(tokens)}: {raw!r}")
+        rows.append(tokens)
+    return rows
+
+
+def load_ckd(path=ARFF):
+    """Return (X, y) as DataFrame/Series. y: 1 = ckd (paper's 'Positive'), 0 = notckd."""
+    df = pd.DataFrame(clean_rows(path), columns=COLUMNS).replace("?", np.nan)
+
+    for c in NUMERIC:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    for c in CATEGORICAL:
+        df[c] = df[c].str.lower().str.strip()
+
+    y = (df["class"].str.strip().str.lower() == "ckd").astype(int)
+    X = df.drop(columns=["class"])
+    return X, y
+
+
+def preprocess(X_train, X_test):
+    """Impute (median / mode, fitted on TRAIN only), binary-encode, standardise.
+
+    Statistics come from the training split exclusively, so no test information
+    leaks into the fitted transform.
+    """
+    Xtr, Xte = X_train.copy(), X_test.copy()
+
+    for c in NUMERIC:
+        fill = Xtr[c].median()
+        Xtr[c] = Xtr[c].fillna(fill)
+        Xte[c] = Xte[c].fillna(fill)
+
+    for c in CATEGORICAL:
+        mode = Xtr[c].mode()
+        fill = mode.iloc[0] if len(mode) else POSITIVE_LEVEL[c]
+        Xtr[c] = (Xtr[c].fillna(fill) == POSITIVE_LEVEL[c]).astype(float)
+        Xte[c] = (Xte[c].fillna(fill) == POSITIVE_LEVEL[c]).astype(float)
+
+    mu, sd = Xtr[NUMERIC].mean(), Xtr[NUMERIC].std().replace(0, 1.0)
+    Xtr[NUMERIC] = (Xtr[NUMERIC] - mu) / sd
+    Xte[NUMERIC] = (Xte[NUMERIC] - mu) / sd
+
+    cols = NUMERIC + CATEGORICAL
+    return Xtr[cols].to_numpy(float), Xte[cols].to_numpy(float), cols
+
+
+def partition_iid(n, n_clients, seed=42):
+    """Even random split of sample indices across clients."""
+    rng = np.random.default_rng(seed)
+    idx = rng.permutation(n)
+    return [np.sort(a) for a in np.array_split(idx, n_clients)]
+
+
+def partition_dirichlet(y, n_clients, alpha, seed=42, min_per_client=4):
+    """Label-skewed non-IID split. Small alpha => each client sees few classes.
+
+    Retries until every client holds at least min_per_client samples, because an
+    empty client makes federated averaging ill-defined.
+    """
+    y = np.asarray(y)
+    rng = np.random.default_rng(seed)
+    for _ in range(200):
+        parts = [[] for _ in range(n_clients)]
+        for cls in np.unique(y):
+            idx = np.where(y == cls)[0]
+            rng.shuffle(idx)
+            p = rng.dirichlet(np.repeat(alpha, n_clients))
+            cuts = (np.cumsum(p)[:-1] * len(idx)).astype(int)
+            for c, chunk in enumerate(np.split(idx, cuts)):
+                parts[c].extend(chunk.tolist())
+        if all(len(p) >= min_per_client for p in parts):
+            return [np.sort(np.array(p)) for p in parts]
+    raise RuntimeError(f"could not build a Dirichlet split with alpha={alpha}")
+
+
+if __name__ == "__main__":
+    X, y = load_ckd()
+    assert X.shape == (400, 24), X.shape
+    assert int((y == 1).sum()) == 250 and int((y == 0).sum()) == 150, y.value_counts()
+
+    from sklearn.model_selection import train_test_split
+    Xtr_df, Xte_df, ytr, yte = train_test_split(
+        X, y, test_size=0.30, random_state=42, stratify=y)
+    Xtr, Xte, cols = preprocess(Xtr_df, Xte_df)
+    assert Xtr.shape == (280, 24) and Xte.shape == (120, 24)
+    assert not np.isnan(Xtr).any() and not np.isnan(Xte).any()
+
+    parts = partition_iid(len(ytr), 5)
+    assert sum(len(p) for p in parts) == 280
+    assert len(set(np.concatenate(parts))) == 280, "IID partition must not overlap"
+
+    dp = partition_dirichlet(ytr.to_numpy(), 5, alpha=0.1)
+    assert sum(len(p) for p in dp) == 280
+    assert len(set(np.concatenate(dp))) == 280, "Dirichlet partition must not overlap"
+
+    print(f"OK  400 rows, 24 features, class 250 ckd / 150 notckd")
+    print(f"    train {Xtr.shape} test {Xte.shape}")
+    print(f"    missing values imputed; train-only statistics")
+    print(f"    IID sizes      {[len(p) for p in parts]}")
+    print(f"    Dirichlet a=0.1 sizes {[len(p) for p in dp]}")
