@@ -1,0 +1,281 @@
+"""Every figure in the deck, generated from results/*.csv -- nothing drawn by hand.
+
+Run after src.experiments:  python -m src.figures
+"""
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+from pathlib import Path
+
+RESULTS = Path(__file__).resolve().parent.parent / "results"
+PAPER_TRAIN, PAPER_VAL = 98.21, 95.83
+OURS, THEIRS = "#1f6f8b", "#b0b7bd"
+plt.rcParams.update({"figure.dpi": 150, "font.size": 9,
+                     "axes.grid": True, "grid.alpha": 0.3,
+                     "axes.spines.top": False, "axes.spines.right": False})
+
+
+def _short(name):
+    """Slide-length labels; the CSVs keep the long ones."""
+    return (name.replace("Ours: ", "").replace(" et al.", "")
+                .replace(" (literal reading)", "").replace(" (canonical)", "")
+                .replace(" (hyperparam reading)", "")
+                .replace("Proposed FFL (paper claim)", "Paper claim")
+                .replace("Exact federated", "Exact fed.")
+                .replace("(naive weight averaging)", "(naive avg)"))
+
+
+TICK = {"A1 Random stack 128/64/32 (literal reading)": "A1 random stack",
+        "A2 ELM-AE Deep ELM 128/64/32 (canonical)": "A2 ELM-AE deep",
+        "A3 Single-layer ELM (1024)": "A3 ELM-1024",
+        "B MLP Adam lr.001 b32 100ep (hyperparam reading)": "B MLP (Adam)"}
+
+
+def _tick(name):
+    """Four-model axis labels short enough not to collide."""
+    return TICK.get(name, _short(name))
+
+
+def _save(fig, name):
+    p = RESULTS / (name + ".png")
+    fig.tight_layout()
+    fig.savefig(p, bbox_inches="tight")
+    plt.close(fig)
+    print("  -> results/" + name + ".png")
+
+
+def fig2_accuracy_comparison():
+    """The paper Fig 2, regenerated with our measurements beside it."""
+    df = pd.read_csv(RESULTS / "e5_baseline_comparison.csv")
+    df = df[~df.method.str.contains("FedProx")]
+    df["label"] = df.method.map(_short)
+    colors = [THEIRS if "Table 5" in s else OURS for s in df.source]
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    ax.barh(df.label, df.accuracy, color=colors)
+    for y, v in enumerate(df.accuracy):
+        ax.text(v + 0.3, y, format(v, ".2f"), va="center", fontsize=7.5)
+    ax.axvline(PAPER_TRAIN, ls="--", lw=1, color="crimson")
+    ax.text(PAPER_TRAIN, -0.9, " paper headline 98.21%", color="crimson", fontsize=7)
+    ax.set_xlim(80, 103)
+    ax.invert_yaxis()
+    ax.set_xlabel("Accuracy (%)")
+    ax.set_title("Accuracy vs the paper Table 5\n"
+                 "grey = as reported in the paper, blue = measured in this work",
+                 fontsize=9)
+    _save(fig, "fig2_accuracy_comparison")
+
+
+def fig3_train_vs_validation():
+    """The paper Fig 3: training vs validation accuracy per model."""
+    df = pd.read_csv(RESULTS / "e2_variants_summary.csv")
+    df["label"] = df.model.map(_tick)
+    x = range(len(df))
+    fig, ax = plt.subplots(figsize=(7, 3.8))
+    ax.bar([i - 0.2 for i in x], df.train_acc, 0.4, label="Training (70%)", color=OURS)
+    ax.bar([i + 0.2 for i in x], df.test_acc, 0.4, label="Validation (30%)",
+           color="#f08a5d")
+    ax.axhline(PAPER_TRAIN, ls="--", lw=1, color="crimson",
+               label="paper training " + str(PAPER_TRAIN) + "%")
+    ax.axhline(PAPER_VAL, ls=":", lw=1, color="darkgreen",
+               label="paper validation " + str(PAPER_VAL) + "%")
+    for i, (a, b) in enumerate(zip(df.train_acc, df.test_acc)):
+        ax.text(i - 0.2, a + 0.4, format(a, ".1f"), ha="center", fontsize=7)
+        ax.text(i + 0.2, b + 0.4, format(b, ".1f"), ha="center", fontsize=7)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(df.label, fontsize=7.5)
+    ax.set_ylim(80, 103)
+    ax.set_ylabel("Accuracy (%)")
+    ax.set_title("Training vs validation accuracy, mean of 10 seeds\n"
+                 "the paper headline number is a TRAINING score", fontsize=9)
+    ax.legend(fontsize=7, loc="lower right")
+    _save(fig, "fig3_train_vs_validation")
+
+
+def fig_cv_confidence():
+    """10 seeds x 5-fold CV: is 95.83% inside anyone confidence interval?"""
+    df = pd.read_csv(RESULTS / "e6_cv_summary.csv")
+    df["label"] = df.model.map(_tick)
+    fig, ax = plt.subplots(figsize=(6.5, 3.6))
+    ax.errorbar(df.label, df["mean"],
+                yerr=[df["mean"] - df.ci95_lo, df.ci95_hi - df["mean"]],
+                fmt="o", color=OURS, capsize=5, lw=1.5, ms=5)
+    ax.axhline(PAPER_VAL, ls=":", lw=1.2, color="darkgreen",
+               label="paper validation " + str(PAPER_VAL) + "%")
+    for i, r in df.iterrows():
+        ax.annotate(format(r["mean"], ".2f") + " +/- "
+                    + format(r["ci95_hi"] - r["mean"], ".2f"),
+                    (i, r["mean"]), textcoords="offset points",
+                    xytext=(8, -3), fontsize=7)
+    ax.set_xticks(range(len(df)))
+    ax.set_xticklabels(df.label, fontsize=7.5)
+    ax.set_ylabel("CV accuracy (%)")
+    ax.set_title("50 folds per model, 95% confidence intervals\n"
+                 "the paper reports a single split and no interval", fontsize=9)
+    ax.legend(fontsize=7)
+    _save(fig, "fig_cv_confidence")
+
+
+def fig_federated_scaling():
+    """Exact aggregation is flat in client count; weight averaging is not."""
+    df = pd.read_csv(RESULTS / "e4_federated_scaling.csv")
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(8, 3.4))
+    ax.plot(df.n_clients, df.deep_exact_test_acc, "o-", color=OURS,
+            label="Exact fed. Deep ELM-AE (ours)")
+    ax.plot(df.n_clients, df.exact_test_acc, "s-", color="#6a9a3c",
+            label="Exact fed. ELM (random stack)")
+    ax.plot(df.n_clients, df.fedavg_test_acc, "^--", color="crimson",
+            label="Naive FedAvg, 20 rounds")
+    ax.axhline(PAPER_VAL, ls=":", lw=1, color="gray")
+    ax.set_xlabel("Hospital nodes")
+    ax.set_ylabel("Test accuracy (%)")
+    ax.set_ylim(68, 102)
+    ax.set_title("Accuracy vs number of nodes", fontsize=9)
+    ax.legend(fontsize=6.5, loc="lower left")
+
+    ax2.plot(df.n_clients, df.deep_exact_bytes / 1024, "o-", color=OURS,
+             label="Exact Deep ELM-AE (4 rounds)")
+    ax2.plot(df.n_clients, df.exact_bytes / 1024, "s-", color="#6a9a3c",
+             label="Exact ELM (1 round)")
+    ax2.plot(df.n_clients, df.fedavg_bytes_20r / 1024, "^--", color="crimson",
+             label="FedAvg (20 rounds)")
+    ax2.set_xlabel("Hospital nodes")
+    ax2.set_ylabel("Uploaded (KiB)")
+    ax2.set_yscale("log")
+    ax2.set_title("Communication cost", fontsize=9)
+    ax2.legend(fontsize=6.5)
+    _save(fig, "fig_federated_scaling")
+
+
+def fig_mia_auc():
+    """The paper 45% -> under 5% attack success, measured properly."""
+    df = pd.read_csv(RESULTS / "e8_privacy_mia.csv")
+    fed = df[df.note != "centralised"].copy()
+    fed["label"] = (fed.setting
+                    .str.replace("Exact federated ELM (plaintext)", "plaintext",
+                                 regex=False)
+                    .str.replace("+ secure aggregation (masking / Paillier)",
+                                 "SecAgg / Paillier", regex=False)
+                    .str.replace("+ DP output perturbation (sigma=", "noise s=",
+                                 regex=False)
+                    .str.replace(")", "", regex=False))
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(8.2, 3.4),
+                                  gridspec_kw={"width_ratios": [1.1, 1]})
+    cen = df[df.note == "centralised"].groupby("setting").mia_auc.agg(["mean", "std"])
+    cen.index = [_tick(i) for i in cen.index]
+    ax.bar(range(len(cen)), cen["mean"], yerr=cen["std"], color=OURS, capsize=4)
+    ax.axhline(0.5, ls="--", color="crimson", lw=1.2, label="0.5 = no leakage")
+    ax.set_xticks(range(len(cen)))
+    ax.set_xticklabels(cen.index, fontsize=6.5, rotation=20, ha="right")
+    ax.set_ylim(0.3, 0.75)
+    ax.set_ylabel("Membership-inference AUC")
+    ax.set_title("Leakage per model (5 seeds)", fontsize=9)
+    ax.legend(fontsize=7)
+
+    ax2.plot(range(len(fed)), fed.mia_auc, "o-", color=OURS, label="MIA AUC")
+    ax2.axhline(0.5, ls="--", color="crimson", lw=1.2)
+    ax2.set_xticks(range(len(fed)))
+    ax2.set_xticklabels(fed.label, fontsize=6.5, rotation=30, ha="right")
+    ax2.set_ylabel("MIA AUC")
+    ax2b = ax2.twinx()
+    ax2b.plot(range(len(fed)), fed.test_acc, "s:", color="#f08a5d",
+              label="Test accuracy")
+    ax2b.set_ylabel("Test accuracy (%)", color="#f08a5d")
+    ax2b.grid(False)
+    ax2.set_title("Privacy mechanism vs utility", fontsize=9)
+    h1, l1 = ax2.get_legend_handles_labels()
+    h2, l2 = ax2b.get_legend_handles_labels()
+    ax2.legend(h1 + h2, l1 + l2, fontsize=7, loc="center left")
+    _save(fig, "fig_mia_auc")
+
+
+def fig_noniid():
+    """Dirichlet label skew -- the heterogeneity the paper names but never tests."""
+    df = pd.read_csv(RESULTS / "e9_noniid_summary.csv")
+    fig, ax = plt.subplots(figsize=(5.6, 3.4))
+    ax.errorbar(df.alpha, df.exact_test_acc_mean, yerr=df.exact_test_acc_std,
+                fmt="o-", color=OURS, capsize=4, label="Exact aggregation (ours)")
+    ax.errorbar(df.alpha, df.fedavg_test_acc_mean, yerr=df.fedavg_test_acc_std,
+                fmt="^--", color="crimson", capsize=4, label="Naive FedAvg")
+    ax.set_xscale("log")
+    ax.set_xlabel("Dirichlet alpha  (left = extreme label skew)")
+    ax.set_ylabel("Test accuracy (%)")
+    ax.set_title("Non-IID robustness, 5 seeds per setting\n"
+                 "exact aggregation is invariant to the partition", fontsize=9)
+    ax.legend(fontsize=7)
+    _save(fig, "fig_noniid")
+
+
+def fig_poisoning():
+    """Label-flip attack vs the four aggregators."""
+    df = pd.read_csv(RESULTS / "e9_poisoning.csv")
+    piv = df.pivot(index="n_malicious", columns="aggregation", values="test_acc")
+    fig, ax = plt.subplots(figsize=(5.8, 3.4))
+    piv.plot(kind="bar", ax=ax, rot=0, width=0.78,
+             color=["crimson", "#6a9a3c", OURS, "#f08a5d"])
+    ax.set_xlabel("Malicious nodes out of 5 (label-flipping)")
+    ax.set_ylabel("Test accuracy (%)")
+    ax.set_title("Robust aggregation under model poisoning\n"
+                 "the paper claims robustness without testing it", fontsize=9)
+    ax.legend(fontsize=7, title=None)
+    _save(fig, "fig_poisoning")
+
+
+def fig_crypto_overhead():
+    """Measured encryption cost against the paper unsourced +15%."""
+    df = pd.read_csv(RESULTS / "e7_crypto_overhead.csv")
+    short = {"beta only": "beta only", "sufficient stats A,B": "A,B stats"}
+    df["label"] = (df.payload.str.split(" (", regex=False).str[0].map(short)
+                   + "\n" + df.key_bits.astype(str) + "-bit")
+    x = range(len(df))
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(8, 3.4))
+    ax.bar(x, df.paillier_overhead_pct, color=OURS, label="Paillier HE (measured)")
+    ax.bar(x, df.masking_overhead_pct, color="#6a9a3c", label="Additive masking")
+    ax.axhline(15, ls="--", color="crimson", lw=1.2, label="paper claim: +15%")
+    ax.set_yscale("log")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(df.label, fontsize=6.5)
+    ax.set_ylabel("Overhead vs plaintext (%)")
+    ax.set_title("Aggregation time overhead", fontsize=9)
+    ax.legend(fontsize=6.5)
+
+    ax2.bar(x, df.bandwidth_inflation_x, color=OURS)
+    for i, v in enumerate(df.bandwidth_inflation_x):
+        ax2.text(i, v + 1, format(v, ".0f") + "x", ha="center", fontsize=7)
+    ax2.axhline(1.15, ls="--", color="crimson", lw=1.2, label="+15% would be 1.15x")
+    ax2.set_xticks(list(x))
+    ax2.set_xticklabels(df.label, fontsize=6.5)
+    ax2.set_ylim(0, df.bandwidth_inflation_x.max() * 1.35)
+    ax2.set_ylabel("Ciphertext / plaintext bytes")
+    ax2.set_title("Bandwidth inflation", fontsize=9)
+    ax2.legend(fontsize=6.5)
+    _save(fig, "fig_crypto_overhead")
+
+
+def fig_sequential():
+    """OS-ELM: the real-time sequential the acronym promises."""
+    df = pd.read_csv(RESULTS / "e10_sequential_latency.csv")
+    fig, ax = plt.subplots(figsize=(5.6, 3.4))
+    ax.plot(df.chunk_size, df.mean_latency_ms, "o-", color=OURS, label="OS-ELM mean")
+    ax.plot(df.chunk_size, df.p95_latency_ms, "s--", color="#6a9a3c", label="OS-ELM p95")
+    ax.axhline(df.batch_retrain_ms.iloc[0], ls="--", color="crimson", lw=1.2,
+               label="full batch retrain ("
+                     + format(df.batch_retrain_ms.iloc[0], ".2f") + " ms)")
+    ax.set_xlabel("New records per update")
+    ax.set_ylabel("Update latency (ms)")
+    ax.set_title("Incremental update cost vs retraining from scratch\n"
+                 "final accuracy "
+                 + format(df.final_test_acc.iloc[0], ".2f")
+                 + "%, identical to batch", fontsize=9)
+    ax.legend(fontsize=7)
+    _save(fig, "fig_sequential")
+
+
+ALL = [fig2_accuracy_comparison, fig3_train_vs_validation, fig_cv_confidence,
+       fig_federated_scaling, fig_mia_auc, fig_noniid, fig_poisoning,
+       fig_crypto_overhead, fig_sequential]
+
+if __name__ == "__main__":
+    for f in ALL:
+        f()
+    print(str(len(ALL)) + " figures written to results/")

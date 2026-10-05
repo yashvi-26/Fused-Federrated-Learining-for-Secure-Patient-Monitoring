@@ -1,0 +1,16 @@
+method,accuracy,precision,source
+Amirgaliyev et al. [43],94.62,91.5,paper Table 5 (reported)
+Hosseinzadeh et al. [44],97.0,93.1,paper Table 5 (reported)
+Senan et al. [45],98.0,94.0,paper Table 5 (reported)
+Abbas et al. [39],96.3,93.0,paper Table 5 (reported)
+Rehman et al. [15],97.0,95.31,paper Table 5 (reported)
+Ghazal et al. [40],87.7,85.0,paper Table 5 (reported)
+Proposed FFL (paper's claim),98.21,96.81,paper Table 5 (reported)
+Ours: A1 Random stack 128/64/32 (literal reading),90.33333333333334,95.45901353266409,this work (mean of 10 seeds)
+Ours: A2 ELM-AE Deep ELM 128/64/32 (canonical),97.25000000000001,99.58708708708708,this work (mean of 10 seeds)
+Ours: A3 Single-layer ELM (1024),96.58333333333334,100.0,this work (mean of 10 seeds)
+Ours: B MLP Adam lr.001 b32 100ep (hyperparam reading),98.66666666666666,100.0,this work (mean of 10 seeds)
+Ours: FedAvg (naive weight averaging),81.66666666666667,92.06349206349206,this work
+Ours: FedProx (mu=0.01),83.33333333333334,89.85507246376811,this work
+"Ours: Exact federated ELM (5 nodes, 1 round)",87.5,90.54054054054053,this work
+"Ours: Exact federated Deep ELM-AE (5 nodes, 4 rounds)",98.33333333333333,100.0,this work
