@@ -13,3 +13,6 @@ WhatsApp Image*.jpeg
 
 .tokensave/
 .headroom_wrap_marker.json
+
+# Slide previews are a local QA artefact, regenerate from the pptx
+ppt/preview/
