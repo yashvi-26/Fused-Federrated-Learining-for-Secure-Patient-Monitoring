@@ -21,7 +21,7 @@ We implement both: the naive weight-averaging the paper implies (fedavg /
 fedprox, iterative) and this exact sufficient-statistic aggregation.
 """
 import numpy as np
-from .rtsdelm import DELM, _relu
+from .rtsdelm import DELM, DeepELM_AE, HIDDEN, _relu
 
 
 # ---------------------------------------------------------------- aggregation
@@ -77,6 +77,60 @@ def federated_elm_exact(parts, Xtr, ytr, hidden=(128, 64, 32), C=1e4, seed=42):
     stats = [local_stats(model, Xtr[p], ytr[p]) for p in parts]
     model.beta = aggregate_exact(stats, C, hidden[-1])
     nbytes = sum(s[0].nbytes + s[1].nbytes for s in stats)
+    return model, nbytes
+
+
+def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42):
+    """Exact federated Deep ELM-AE. Returns (model, bytes_uploaded).
+
+    The random-stack version above is the paper read literally, and it is the
+    weaker model (see results/e2_variants_summary.csv). The accurate variant
+    pretrains every layer as an ELM autoencoder -- which needs data, so at first
+    sight it cannot be federated at all without sharing it.
+
+    It can. The autoencoder layer is itself a ridge least-squares problem
+
+        v = (sum_k H_k^T H_k + I/C)^-1 (sum_k H_k^T Z_k)
+
+    so the same two sums carry it. One round per layer (clients upload
+    h x h and h x prev matrices, then apply the broadcast v to advance their own
+    activations), then one final round for beta. Four rounds total, and the
+    result is bit-identical to centralised Deep ELM -- asserted in __main__.
+    """
+    rng = np.random.default_rng(seed)
+    model = DeepELM_AE(hidden=hidden, C=C, seed=seed)
+    model.Ws, model.bs = [], []
+    Zs = [np.asarray(Xtr[p], float) for p in parts]
+    prev, nbytes = Xtr.shape[1], 0
+    for h in hidden:
+        # Hidden projection is drawn from the server-broadcast seed, so every
+        # client builds the same random features -- the constraint the paper
+        # never states.
+        lim = np.sqrt(6.0 / (prev + h))
+        W = rng.uniform(-lim, lim, (prev, h))
+        b = rng.uniform(-lim, lim, h)
+        A, B = np.zeros((h, h)), np.zeros((h, prev))
+        for Z in Zs:
+            H = _relu(Z @ W + b)
+            Ak, Bk = H.T @ H, H.T @ Z
+            A += Ak
+            B += Bk
+            nbytes += Ak.nbytes + Bk.nbytes
+        v = np.linalg.solve(A + np.eye(h) / C, B)
+        model.Ws.append(v.T)
+        model.bs.append(np.zeros(h))
+        Zs = [_relu(Z @ v.T) for Z in Zs]
+        prev = h
+
+    A = np.zeros((prev, prev))
+    B = np.zeros((prev, model.n_classes))
+    for Z, p in zip(Zs, parts):
+        T = model._targets(ytr[p])
+        Ak, Bk = Z.T @ Z, Z.T @ T
+        A += Ak
+        B += Bk
+        nbytes += Ak.nbytes + Bk.nbytes
+    model.beta = np.linalg.solve(A + np.eye(prev) / C, B)
     return model, nbytes
 
 
@@ -163,6 +217,17 @@ if __name__ == "__main__":
     assert aggregate(bad, method="krum", n_byzantine=1).max() < 2
     print("OK  median / trimmed-mean / Krum reject an outlier that FedAvg absorbs")
 
+    # 4. The same trick carries the autoencoder layers, exactly.
+    central_ae = DeepELM_AE(seed=42).fit(Xtr, ytr)
+    for n_clients in (2, 5, 10):
+        parts = partition_iid(len(ytr), n_clients, seed=0)
+        fed_ae, nb_ae = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+        assert np.allclose(central_ae.beta, fed_ae.beta, atol=1e-6),             f"deep {n_clients}: {np.abs(central_ae.beta - fed_ae.beta).max():.2e}"
+        for Wc, Wf in zip(central_ae.Ws, fed_ae.Ws):
+            assert np.allclose(Wc, Wf, atol=1e-6)
+    print("OK  exact federated Deep ELM-AE == centralised Deep ELM-AE "
+          "(layer weights and beta)")
+
     parts = partition_iid(len(ytr), 5, seed=0)
     m, hist, nb = federated_elm(parts, Xtr, ytr, rounds=5, Xte=Xte, yte=yte)
     fed, nbytes = federated_elm_exact(parts, Xtr, ytr, seed=42)
@@ -170,3 +235,6 @@ if __name__ == "__main__":
           f"({nb:,} bytes uploaded)")
     print(f"    exact one-round aggregation -> "
           f"{(fed.predict(Xte) == yte).mean() * 100:.2f}% ({nbytes:,} bytes)")
+    fed_ae, nb_ae = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+    print(f"    exact federated Deep ELM-AE -> "
+          f"{(fed_ae.predict(Xte) == yte).mean() * 100:.2f}% ({nb_ae:,} bytes)")

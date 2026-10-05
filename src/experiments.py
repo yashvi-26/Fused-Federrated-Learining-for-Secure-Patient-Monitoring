@@ -1,0 +1,396 @@
+"""Runs every experiment and writes results/*.csv.
+
+Entry point: python -m src.experiments --all
+
+Nothing in the deck or the findings document is typed by hand; every number
+traces back to a CSV produced here.
+"""
+import argparse
+import time
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split, StratifiedKFold
+
+from .data import load_ckd, preprocess, partition_iid, partition_dirichlet
+from .rtsdelm import DELM, DeepELM_AE, OSELM, make_variant_b, HIDDEN
+from .metrics import all_metrics
+from .fl import (federated_elm, federated_elm_exact,
+                 federated_deep_elm_exact, local_stats)
+from .crypto import secure_aggregate_masked, paillier_aggregate
+from .attacks import membership_inference_auc, attack_advantage, gaussian_mechanism
+
+warnings.filterwarnings("ignore")
+RESULTS = Path(__file__).resolve().parent.parent / "results"
+RESULTS.mkdir(exist_ok=True)
+SEEDS = range(10)
+
+# The paper's own reported figures, carried alongside ours for comparison.
+PAPER = {"train_acc": 98.21, "test_acc": 95.83, "miss": 4.17, "precision": 96.81}
+
+# Table 5 of the paper, reproduced verbatim as literature context.
+TABLE5 = [
+    ("Amirgaliyev et al. [43]", 94.62, 91.50),
+    ("Hosseinzadeh et al. [44]", 97.00, 93.10),
+    ("Senan et al. [45]", 98.00, 94.00),
+    ("Abbas et al. [39]", 96.30, 93.00),
+    ("Rehman et al. [15]", 97.00, 95.31),
+    ("Ghazal et al. [40]", 87.70, 85.00),
+    ("Proposed FFL (paper's claim)", 98.21, 96.81),
+]
+
+MODELS = {
+    "A1 Random stack 128/64/32 (literal reading)": lambda s: DELM(hidden=HIDDEN, seed=s),
+    "A2 ELM-AE Deep ELM 128/64/32 (canonical)": lambda s: DeepELM_AE(hidden=HIDDEN, seed=s),
+    "A3 Single-layer ELM (1024)": lambda s: DELM(hidden=(1024,), seed=s),
+    "B MLP Adam lr.001 b32 100ep (hyperparam reading)": lambda s: make_variant_b(seed=s),
+}
+
+
+def get_split(seed=42):
+    X, y = load_ckd()
+    a, b, ytr, yte = train_test_split(X, y, test_size=0.30, random_state=seed, stratify=y)
+    Xtr, Xte, cols = preprocess(a, b)
+    return Xtr, Xte, ytr.to_numpy(), yte.to_numpy(), cols
+
+
+def save(df, name):
+    p = RESULTS / (name + ".csv")
+    df.to_csv(p, index=False)
+    print("  -> results/" + name + ".csv  (" + str(len(df)) + " rows)")
+    return df
+
+
+def e2_e3_variants():
+    """Both readings of the paper's method, 10 seeds each."""
+    print("E2/E3  RTS-DELM variants")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    rows = []
+    for name, make in MODELS.items():
+        for s in SEEDS:
+            t0 = time.perf_counter()
+            m = make(s).fit(Xtr, ytr)
+            fit_s = time.perf_counter() - t0
+            tr = all_metrics(ytr, m.predict(Xtr))
+            te = all_metrics(yte, m.predict(Xte))
+            row = {"model": name, "seed": s, "fit_seconds": fit_s,
+                   "train_acc": tr["accuracy"]}
+            for k, v in te.items():
+                row["test_" + k] = v
+            rows.append(row)
+    df = pd.DataFrame(rows)
+    summ = (df.groupby("model")
+              .agg(train_acc=("train_acc", "mean"),
+                   test_acc=("test_accuracy", "mean"),
+                   test_acc_std=("test_accuracy", "std"),
+                   precision=("test_precision", "mean"),
+                   sensitivity=("test_sensitivity", "mean"),
+                   specificity=("test_specificity", "mean"),
+                   f1=("test_f1", "mean"),
+                   fit_seconds=("fit_seconds", "mean"))
+              .reset_index())
+    for k, v in PAPER.items():
+        summ["paper_" + k] = v
+    save(df, "e2_variants_raw")
+    return save(summ, "e2_variants_summary")
+
+
+def e4_federated():
+    """Client-count scaling plus confusion matrices in the paper's own layout."""
+    print("E4  federated training")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    rows = []
+    for n_clients in (1, 2, 3, 5, 10, 20):
+        parts = partition_iid(len(ytr), n_clients, seed=0)
+        m, nb = federated_elm_exact(parts, Xtr, ytr, seed=42)
+        tr = all_metrics(ytr, m.predict(Xtr))
+        te = all_metrics(yte, m.predict(Xte))
+        md, nbd = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+        ted = all_metrics(yte, md.predict(Xte))
+        _, hist, nb_avg = federated_elm(parts, Xtr, ytr, rounds=20,
+                                        Xte=Xte, yte=yte, seed=42)
+        rows.append({"n_clients": n_clients,
+                     "exact_train_acc": tr["accuracy"],
+                     "exact_test_acc": te["accuracy"],
+                     "exact_bytes": nb,
+                     "deep_exact_test_acc": ted["accuracy"],
+                     "deep_exact_bytes": nbd,
+                     "fedavg_test_acc": hist[-1]["test_acc"],
+                     "fedavg_bytes_20r": nb_avg,
+                     "tn": te["tn"], "fp": te["fp"],
+                     "fn": te["fn"], "tp": te["tp"]})
+    save(pd.DataFrame(rows), "e4_federated_scaling")
+
+    parts = partition_iid(len(ytr), 5, seed=0)
+    builders = [
+        ("A2 ELM-AE Deep ELM", lambda: DeepELM_AE(seed=42).fit(Xtr, ytr)),
+        ("B MLP Adam", lambda: make_variant_b(42).fit(Xtr, ytr)),
+        ("Exact federated ELM (5 nodes)",
+         lambda: federated_elm_exact(parts, Xtr, ytr, seed=42)[0]),
+        ("Exact federated Deep ELM-AE (5 nodes)",
+         lambda: federated_deep_elm_exact(parts, Xtr, ytr, seed=42)[0]),
+    ]
+    conf = []
+    for label, make in builders:
+        m = make()
+        for stage, Xs, ys in [("Training (70%, N=280)", Xtr, ytr),
+                              ("Validation (30%, N=120)", Xte, yte)]:
+            r = all_metrics(ys, m.predict(Xs))
+            conf.append({"model": label, "stage": stage, "N": r["n"],
+                         "actual_neg_pred_neg": r["tn"],
+                         "actual_neg_pred_pos": r["fp"],
+                         "actual_pos_pred_neg": r["fn"],
+                         "actual_pos_pred_pos": r["tp"],
+                         "accuracy": r["accuracy"], "miss_rate": r["miss_rate"],
+                         "precision": r["precision"],
+                         "sensitivity": r["sensitivity"],
+                         "specificity": r["specificity"], "f1": r["f1"]})
+    return save(pd.DataFrame(conf), "e4_confusion_tables")
+
+
+def e5_baselines():
+    """Our measurements set against the literature numbers in the paper's Table 5."""
+    print("E5  baselines vs Table 5")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    parts = partition_iid(len(ytr), 5, seed=0)
+    rows = []
+    for n, a, p in TABLE5:
+        rows.append({"method": n, "accuracy": a, "precision": p,
+                     "source": "paper Table 5 (reported)"})
+
+    for name, make in MODELS.items():
+        res = [all_metrics(yte, make(s).fit(Xtr, ytr).predict(Xte)) for s in SEEDS]
+        rows.append({"method": "Ours: " + name,
+                     "accuracy": float(np.mean([r["accuracy"] for r in res])),
+                     "precision": float(np.mean([r["precision"] for r in res])),
+                     "source": "this work (mean of 10 seeds)"})
+
+    for label, mu in [("Ours: FedAvg (naive weight averaging)", 0.0),
+                      ("Ours: FedProx (mu=0.01)", 0.01)]:
+        m, _, _ = federated_elm(parts, Xtr, ytr, rounds=20, mu=mu,
+                                Xte=Xte, yte=yte, seed=42)
+        r = all_metrics(yte, m.predict(Xte))
+        rows.append({"method": label, "accuracy": r["accuracy"],
+                     "precision": r["precision"], "source": "this work"})
+
+    m, _ = federated_elm_exact(parts, Xtr, ytr, seed=42)
+    r = all_metrics(yte, m.predict(Xte))
+    rows.append({"method": "Ours: Exact federated ELM (5 nodes, 1 round)",
+                 "accuracy": r["accuracy"], "precision": r["precision"],
+                 "source": "this work"})
+
+    m, _ = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+    r = all_metrics(yte, m.predict(Xte))
+    rows.append({"method": "Ours: Exact federated Deep ELM-AE (5 nodes, 4 rounds)",
+                 "accuracy": r["accuracy"], "precision": r["precision"],
+                 "source": "this work"})
+    return save(pd.DataFrame(rows), "e5_baseline_comparison")
+
+
+def e6_cross_validation():
+    """Is 98.21% a real effect or one lucky split? 10 seeds x stratified 5-fold."""
+    print("E6  repeated stratified cross-validation")
+    X, y = load_ckd()
+    rows = []
+    for name, make in MODELS.items():
+        for s in SEEDS:
+            skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=s)
+            for fold, (tr_i, te_i) in enumerate(skf.split(X, y)):
+                Xa, Xb, _ = preprocess(X.iloc[tr_i], X.iloc[te_i])
+                ya = y.iloc[tr_i].to_numpy()
+                yb = y.iloc[te_i].to_numpy()
+                r = all_metrics(yb, make(s).fit(Xa, ya).predict(Xb))
+                rows.append({"model": name, "seed": s, "fold": fold,
+                             "accuracy": r["accuracy"], "precision": r["precision"],
+                             "sensitivity": r["sensitivity"], "f1": r["f1"]})
+    df = pd.DataFrame(rows)
+    summ = df.groupby("model")["accuracy"].agg(
+        ["mean", "std", "min", "max", "count"]).reset_index()
+    summ["ci95_lo"] = summ["mean"] - 1.96 * summ["std"] / np.sqrt(summ["count"])
+    summ["ci95_hi"] = summ["mean"] + 1.96 * summ["std"] / np.sqrt(summ["count"])
+    summ["paper_claim"] = PAPER["test_acc"]
+    summ["paper_within_ci"] = ((summ["ci95_lo"] <= PAPER["test_acc"]) &
+                               (PAPER["test_acc"] <= summ["ci95_hi"]))
+    save(df, "e6_cv_raw")
+    return save(summ, "e6_cv_summary")
+
+
+def e7_crypto():
+    """What secure aggregation actually costs, against the paper's '+15%'."""
+    print("E7  secure aggregation overhead")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    parts = partition_iid(len(ytr), 5, seed=0)
+    model = DELM(seed=42)
+    model._init_hidden(Xtr.shape[1])
+    stats = [local_stats(model, Xtr[p], ytr[p]) for p in parts]
+
+    payloads = {
+        "beta only (32x2)": [s[1] for s in stats],
+        "sufficient stats A,B (32x34)":
+            [np.concatenate([s[0], s[1]], axis=1) for s in stats],
+    }
+    rows = []
+    for pname, vecs in payloads.items():
+        n_vals = int(np.prod(np.shape(vecs[0]))) * len(vecs)
+
+        t0 = time.perf_counter()
+        for _ in range(100):
+            sum(vecs)
+        t_plain = (time.perf_counter() - t0) / 100
+
+        _, t_mask = secure_aggregate_masked(vecs)
+
+        for key_size in (1024, 2048):
+            # A full 2048-bit pass over the large payload costs minutes.
+            # Encryption is per-value, so measure a 64-value subset and scale
+            # linearly, flagging the row as extrapolated.
+            big = n_vals > 1000
+            if key_size == 2048 and big:
+                sub = [v.ravel()[:64] for v in vecs]
+            else:
+                sub = vecs
+            n_sub = int(np.prod(np.shape(sub[0]))) * len(sub)
+            _, timings, sizes = paillier_aggregate(sub, key_size=key_size)
+            scale = n_vals / n_sub
+            t_he = (timings["encrypt"] + timings["aggregate"] + timings["decrypt"]) * scale
+            rows.append({
+                "payload": pname, "n_values_total": n_vals, "key_bits": key_size,
+                "extrapolated": scale > 1.0, "scale_factor": scale,
+                "plaintext_seconds": t_plain,
+                "masked_seconds": t_mask,
+                "paillier_seconds": t_he,
+                "paillier_keygen_seconds": timings["keygen"],
+                "masking_overhead_pct": 100 * (t_mask - t_plain) / t_plain,
+                "paillier_overhead_pct": 100 * (t_he - t_plain) / t_plain,
+                "plaintext_bytes": n_vals * 8,
+                "ciphertext_bytes": int(n_vals * 2 * key_size / 8),
+                "bandwidth_inflation_x": (2 * key_size / 8) / 8.0,
+                "paper_claimed_overhead_pct": 15.0})
+    return save(pd.DataFrame(rows), "e7_crypto_overhead")
+
+
+def e8_privacy():
+    """Membership-inference AUC, the measurement the paper's claim lacks."""
+    print("E8  membership inference")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    parts = partition_iid(len(ytr), 5, seed=0)
+    rows = []
+
+    for name, make in MODELS.items():
+        for s in list(SEEDS)[:5]:
+            m = make(s).fit(Xtr, ytr)
+            auc = membership_inference_auc(m, Xtr, ytr, Xte, yte)
+            rows.append({"setting": name, "seed": s, "mia_auc": auc,
+                         "attack_advantage": attack_advantage(auc),
+                         "test_acc": all_metrics(yte, m.predict(Xte))["accuracy"],
+                         "note": "centralised"})
+
+    m, _ = federated_elm_exact(parts, Xtr, ytr, seed=42)
+    auc = membership_inference_auc(m, Xtr, ytr, Xte, yte)
+    rows.append({"setting": "Exact federated ELM (plaintext)", "seed": 42,
+                 "mia_auc": auc, "attack_advantage": attack_advantage(auc),
+                 "test_acc": all_metrics(yte, m.predict(Xte))["accuracy"],
+                 "note": "federated, no encryption"})
+
+    # Secure aggregation hides individual updates but cannot change the model
+    # that is published, so a model-level attack is unaffected. Negative result,
+    # and an important one: encryption protects transport, not the model.
+    rows.append({"setting": "+ secure aggregation (masking / Paillier)", "seed": 42,
+                 "mia_auc": auc, "attack_advantage": attack_advantage(auc),
+                 "test_acc": all_metrics(yte, m.predict(Xte))["accuracy"],
+                 "note": "bit-identical model to the row above"})
+
+    # Differential privacy does perturb the model, so it does move the AUC.
+    base, _ = federated_elm_exact(parts, Xtr, ytr, seed=42)
+    for sigma in (0.0, 0.01, 0.1, 0.5, 1.0, 2.0):
+        m_dp = DELM(seed=42)
+        m_dp._init_hidden(Xtr.shape[1])
+        m_dp.beta = gaussian_mechanism(base.beta, sigma, seed=1)
+        auc = membership_inference_auc(m_dp, Xtr, ytr, Xte, yte)
+        rows.append({"setting": "+ DP output perturbation (sigma=" + str(sigma) + ")",
+                     "seed": 42, "mia_auc": auc,
+                     "attack_advantage": attack_advantage(auc),
+                     "test_acc": all_metrics(yte, m_dp.predict(Xte))["accuracy"],
+                     "note": "Gaussian noise added to aggregated beta"})
+    return save(pd.DataFrame(rows), "e8_privacy_mia")
+
+
+def e9_heterogeneity():
+    """Non-IID degradation and poisoning robustness: both claimed, neither shown."""
+    print("E9  heterogeneity and poisoning")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    rows = []
+    for alpha in (0.1, 0.3, 0.5, 1.0, 5.0, 10.0):
+        for s in list(SEEDS)[:5]:
+            parts = partition_dirichlet(ytr, 5, alpha=alpha, seed=s)
+            ex, _ = federated_elm_exact(parts, Xtr, ytr, seed=42)
+            _, hist, _ = federated_elm(parts, Xtr, ytr, rounds=20,
+                                       Xte=Xte, yte=yte, seed=42)
+            rows.append({"alpha": alpha, "seed": s,
+                         "exact_test_acc": all_metrics(yte, ex.predict(Xte))["accuracy"],
+                         "fedavg_test_acc": hist[-1]["test_acc"],
+                         "client_sizes": "|".join(str(len(p)) for p in parts)})
+    raw = pd.DataFrame(rows)
+    save(raw, "e9_noniid_raw")
+    summ = (raw.groupby("alpha")[["exact_test_acc", "fedavg_test_acc"]]
+               .agg(["mean", "std"]).round(2))
+    summ.columns = ["_".join(c) for c in summ.columns]
+    save(summ.reset_index(), "e9_noniid_summary")
+
+    prows = []
+    parts = partition_iid(len(ytr), 5, seed=0)
+    for n_bad in (0, 1, 2):
+        for method in ("fedavg", "median", "trimmed_mean", "krum"):
+            m, _, _ = federated_elm(parts, Xtr, ytr, rounds=20, method=method,
+                                    n_byzantine=max(n_bad, 1),
+                                    poison=tuple(range(n_bad)),
+                                    Xte=Xte, yte=yte, seed=42)
+            r = all_metrics(yte, m.predict(Xte))
+            prows.append({"n_malicious": n_bad, "aggregation": method,
+                          "test_acc": r["accuracy"],
+                          "sensitivity": r["sensitivity"],
+                          "specificity": r["specificity"]})
+    return save(pd.DataFrame(prows), "e9_poisoning")
+
+
+def e10_sequential():
+    """OS-ELM latency: the 'real-time sequential' claim made literal."""
+    print("E10  sequential / real-time updates")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    t0 = time.perf_counter()
+    DELM(seed=42).fit(Xtr, ytr)
+    full_ms = (time.perf_counter() - t0) * 1000
+
+    rows = []
+    for chunk in (1, 5, 10, 25):
+        m = OSELM(seed=42).fit(Xtr[:60], ytr[:60])
+        lat = []
+        for s in range(60, len(ytr) - chunk, chunk):
+            t0 = time.perf_counter()
+            m.partial_fit(Xtr[s:s + chunk], ytr[s:s + chunk])
+            lat.append((time.perf_counter() - t0) * 1000)
+        rows.append({"chunk_size": chunk, "n_updates": len(lat),
+                     "mean_latency_ms": float(np.mean(lat)),
+                     "p95_latency_ms": float(np.percentile(lat, 95)),
+                     "final_test_acc": all_metrics(yte, m.predict(Xte))["accuracy"],
+                     "batch_retrain_ms": full_ms,
+                     "speedup_vs_retrain": full_ms / float(np.mean(lat))})
+    return save(pd.DataFrame(rows), "e10_sequential_latency")
+
+
+ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
+       e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential]
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--all", action="store_true")
+    ap.add_argument("--only", nargs="*", default=None)
+    args = ap.parse_args()
+    todo = ALL if (args.all or not args.only) else [
+        f for f in ALL if f.__name__ in args.only]
+    t0 = time.perf_counter()
+    for fn in todo:
+        fn()
+    print("\nDone in " + str(round(time.perf_counter() - t0, 1)) + "s -> results/")
