@@ -137,6 +137,9 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
     `poison` holds indices of label-flipping hospitals. Labels enter only the
     final round (the autoencoder layers are unsupervised), so that is where
     `screen=True` applies screened_aggregate; model.kept lists who survived.
+    model.uploads[r][k] is what hospital k sent in round r, (A_k, B_k), and
+    model.projections[l] the broadcast (W, b) of layer l: everything the server
+    sees, kept so src/attacks.py can attack it.
 
     The random-stack version above is the paper read literally, and it is the
     weaker model (see results/e2_variants_summary.csv). The accurate variant
@@ -155,6 +158,7 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
     rng = np.random.default_rng(seed)
     model = DeepELM_AE(hidden=hidden, C=C, seed=seed)
     model.Ws, model.bs = [], []
+    model.uploads, model.projections = [], []
     Zs = [np.asarray(Xtr[p], float) for p in parts]
     prev, nbytes = Xtr.shape[1], 0
     for h in hidden:
@@ -165,12 +169,15 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
         W = rng.uniform(-lim, lim, (prev, h))
         b = rng.uniform(-lim, lim, h)
         A, B = np.zeros((h, h)), np.zeros((h, prev))
+        model.projections.append((W, b))
+        model.uploads.append([])
         for Z in Zs:
             H = _relu(Z @ W + b)
             Ak, Bk = H.T @ H, H.T @ Z
             A += Ak
             B += Bk
             nbytes += Ak.nbytes + Bk.nbytes
+            model.uploads[-1].append((Ak, Bk))
         v = np.linalg.solve(A + np.eye(h) / C, B)
         model.Ws.append(v.T)
         model.bs.append(np.zeros(h))
@@ -183,6 +190,7 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
         T = model._targets(y)
         stats.append((Z.T @ Z, Z.T @ T, len(p), np.bincount(y, minlength=2)))
         nbytes += stats[-1][0].nbytes + stats[-1][1].nbytes
+    model.uploads.append([s[:2] for s in stats])
     if screen:
         model.beta, model.kept = screened_aggregate(stats, C, prev)
     else:
@@ -244,7 +252,7 @@ def federated_elm(parts, Xtr, ytr, rounds=20, hidden=(128, 64, 32), C=1e4,
 if __name__ == "__main__":
     import warnings; warnings.filterwarnings("ignore")
     from sklearn.model_selection import train_test_split
-    from .data import load_ckd, preprocess, partition_iid
+    from .data import load_ckd, preprocess, partition_iid, partition_dirichlet
 
     X, y = load_ckd()
     a, b, ytr, yte = train_test_split(X, y, test_size=0.30, random_state=42, stratify=y)
@@ -283,6 +291,15 @@ if __name__ == "__main__":
             assert np.allclose(Wc, Wf, atol=1e-6)
     print("OK  exact federated Deep ELM-AE == centralised Deep ELM-AE "
           "(layer weights and beta)")
+
+    # 4b. ...on every model seed, IID and severe skew alike: same predictions.
+    for s in range(10):
+        pc = DeepELM_AE(seed=s).fit(Xtr, ytr).predict(Xte)
+        for parts in (partition_iid(len(ytr), 5, seed=0),
+                      partition_dirichlet(ytr, 5, 0.1, seed=s)):
+            fed_ae, _ = federated_deep_elm_exact(parts, Xtr, ytr, seed=s)
+            assert (fed_ae.predict(Xte) == pc).all(), f"seed {s}"
+    print("OK  same predictions as centralised on all 10 seeds, IID and Dirichlet 0.1")
 
     # 5. Screening keeps exactness when honest, and drops label-flipping nodes.
     parts = partition_iid(len(ytr), 5, seed=0)
