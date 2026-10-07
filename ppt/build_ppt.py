@@ -142,13 +142,14 @@ def box(s, x, y, w, h, text, fill=BLUE, size=11, color=WHITE):
     return sh
 
 
-def arrow(s, x1, y1, x2, y2, color=GREY, label=None):
+def arrow(s, x1, y1, x2, y2, color=GREY, label=None, head=True):
     c = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1),
                                Inches(x2), Inches(y2))
     c.line.color.rgb = color
     c.line.width = Pt(2)
-    ln = c.line._get_or_add_ln()
-    ln.append(ln.makeelement(qn("a:tailEnd"), {"type": "triangle"}))
+    if head:
+        ln = c.line._get_or_add_ln()
+        ln.append(ln.makeelement(qn("a:tailEnd"), {"type": "triangle"}))
     if label:
         tf = s.shapes.add_textbox(Inches(min(x1, x2)), Inches(min(y1, y2) - 0.32),
                                   Inches(abs(x2 - x1) + 0.2), Inches(0.3)).text_frame
@@ -190,13 +191,18 @@ def build():
     seq = csv("e10_sequential_latency")
     pre = csv("e11_preprocessing").set_index("split")
     scr = csv("e12_screening").set_index(["split", "n_malicious"])
+    cv = csv("e6_cv_summary").set_index("model")
+    mia = csv("e8_privacy_mia")
+    rec = csv("e13_reconstruction")
+    prox = csv("e14_fedprox")
 
+    A1, A2 = ("A1 Random stack 128/64/32 (literal reading)",
+              "A2 ELM-AE Deep ELM 128/64/32 (canonical)")
     a1 = v.loc["A1 Random stack 128/64/32 (literal reading)"]
     a2 = v.loc["A2 ELM-AE Deep ELM 128/64/32 (canonical)"]
     b = v.loc["B MLP Adam lr.001 b32 100ep (hyperparam reading)"]
     f5 = fed[fed.n_clients == 5].iloc[0]
     deep_acc = f5.deep_exact_test_acc
-    fedavg5 = f5.fedavg_test_acc
     deep_kib, avg_kib = f5.deep_exact_bytes / 1024, f5.fedavg_bytes_20r / 1024
     iid1, iid2 = scr.loc[("IID", 1)], scr.loc[("IID", 2)]
     d05_1 = scr.loc[("Dirichlet 0.5", 1)]
@@ -205,6 +211,17 @@ def build():
     worst_fedavg2 = poi[poi.n_malicious == 2].test_acc.max()
     pre_loc = pre.loc["Dirichlet 0.1"].local_only_acc_mean
     pre_fed = pre.loc["Dirichlet 0.1"].federated_exact_acc_mean
+    # Paillier vs plaintext time on the payload exact aggregation uploads.
+    ab = cry[cry.payload.str.startswith("sufficient")].set_index("key_bits")
+    auc_lo, auc_hi = mia.mia_auc.min(), mia.mia_auc.max()
+    auc_plain = mia[mia.setting.str.startswith("Exact federated")].mia_auc.iloc[0]
+    one = rec[rec.case == "one hospital, A_k and B_k"]
+    one_only = rec[rec.case == "one hospital, A_k only"]
+    rec_sum = rec[rec.hospital == -1].iloc[0]
+
+    def px(split, method, mu=None):
+        g = prox[(prox.split == split) & (prox.method == method)]
+        return (g if mu is None else g[g.mu == mu]).iloc[0]
     n_csv = len(list(RESULTS.glob("*.csv")))
     n_fig = len(list(RESULTS.glob("*.png")))
 
@@ -217,7 +234,7 @@ def build():
     p.text = "Fused Federated Learning for Secure and Decentralized\nPatient Monitoring in Healthcare 5.0 using IoMT"
     p.font.size, p.font.bold, p.font.color.rgb = Pt(34), True, NAVY
     p2 = tf.add_paragraph()
-    p2.text = "\nReproduction, audit and extension"
+    p2.text = "\nReproduction, verification and extension"
     p2.font.size, p2.font.color.rgb = Pt(22), BLUE
     p3 = tf.add_paragraph()
     p3.text = ("Source paper: Almogadwy & Alqarafi, Scientific Reports 15:24263 (2025)\n"
@@ -260,7 +277,7 @@ def build():
     bullets(s, [
         "**1. Reproduce** the paper end to end from its own description: dataset, architecture, 70/30 split, and its Tables 2-5.",
         "**2. Verify every quantitative claim**, including the ones reported without measurement: 95% privacy improvement, +15% encryption overhead, robustness to heterogeneity and poisoning.",
-        "**3. Identify where the method is under-specified or does not hold**, with evidence -- each finding traced to a file in results/.",
+        "**3. Identify where the method is under-specified or could not be verified as reported**, with evidence -- each finding traced to a file in results/.",
         "**4. Improve it:** find the federated algorithm the paper's own model class makes possible.",
         "**5. Close the gaps that improvement leaves:** robustness to a bad hospital, and preprocessing that never pools data.",
         "**6. Build something runnable:** a framework, a live demo, and a self-check in every module.",
@@ -276,6 +293,9 @@ def build():
             ["McMahan et al., AISTATS 2017 -- FedAvg",
              "Average client weights over many rounds",
              "Built for SGD; for a closed-form model it only approximates"],
+            ["Li et al., MLSys 2020 -- FedProx",
+             "Proximal term limits client drift",
+             "Paper's named baseline; for an ELM, one closed-form ridge pull toward the global beta"],
             ["Bonawitz et al., ACM CCS 2017 -- SecAgg",
              "Pairwise masks cancel in the sum",
              "Server sees only the total, so it cannot spot a bad hospital"],
@@ -297,12 +317,12 @@ def build():
             ["Almogadwy & Alqarafi, Sci. Rep. 2025 (this paper)",
              "FL + RTS-DELM + encryption for CKD",
              "Method specified twice; privacy unmeasured; averages weights"]]
-    table(s, rows, 0.6, 1.45, 12.1, 4.9, size=12, highlight={6, 8},
+    table(s, rows, 0.6, 1.4, 12.1, 4.9, size=11.5, highlight={7, 9},
           widths=[4.3, 3.9, 3.9])
     note(s, "ELM* shows the summing trick is known for trusted clusters. Our contribution "
             "is carrying it into an untrusted federation: deep layers, preprocessing, "
             "attackers, and a measured comparison with the paper.",
-         top=6.5, color=BLUE, size=13)
+         top=6.6, color=BLUE, size=12)
     notes(s, "[0:40] Three strands: federated learning, extreme learning machines, and "
              "privacy measurement. Point at ELM-star: summing H-transpose-H is known for "
              "a trusted cluster -- we say so ourselves before the panel does. What is "
@@ -310,7 +330,7 @@ def build():
 
     # 5 ------------------------------------------------------- research gaps
     s = slide(prs, "Research Gaps and Required Improvements",
-              "Six findings in the paper, each traced to a file in results/")
+              "Seven findings in the paper, each traced to a file in results/")
     rows = [["#", "Claim in the paper", "What we found", "Evidence"],
             ["1", "RTS-DELM, 128/64/32",
              "Specified twice, incompatibly: pseudoinverse (ELM) AND Adam/100 epochs (backprop)",
@@ -319,53 +339,62 @@ def build():
              "A training score. Held-out is 95.83%, placed beside other papers' test accuracy",
              "fig3"],
             ["3", "96.81% precision",
-             "Not derivable from the paper's own confusion matrices (99.42% / 100%)",
+             "Not derivable from the paper's own confusion matrices (99.42% / 100%); its own text says 96.80%",
              "metrics.py"],
             ["4", "95% privacy improvement",
-             "Undefined and unmeasured. Measured attack AUC is 0.50 -- chance -- before encryption",
+             f"Undefined and unmeasured. Measured attack AUC is {auc_lo:.2f}-{auc_hi:.2f}, near chance, with or without encryption",
              "e8_privacy"],
             ["5", "+15% encryption overhead",
-             "Paillier costs 32-64x bandwidth and seconds per round, not +15%",
+             f"A time claim. Encrypt + sum + decrypt takes {ab.loc[1024].time_ratio / 1e6:.1f} million x the plaintext sum (1024-bit key)",
              "e7_crypto"],
             ["6", "Robust to non-IID and poisoning",
-             "Never tested in the paper. Both fail under our tests",
-             "e9_noniid"]]
-    table(s, rows, 0.6, 1.5, 12.1, 3.6, size=12.5, widths=[0.5, 3.4, 6.3, 1.9])
+             "Not tested in the paper. Under our tests weight averaging degrades with both",
+             "e9_noniid"],
+            ["7", "\"Fused\" FL with data fusion",
+             "In the title, but never defined as an operation or measured",
+             "paper p.3"]]
+    table(s, rows, 0.6, 1.45, 12.1, 4.0, size=12, widths=[0.5, 3.4, 6.3, 1.9])
     note(s, "Structural gaps: the paper averages weights (wrong for a closed-form solver), "
             "says each node preprocesses alone (breaks under skew), and never says how the "
             "server rules out a bad hospital. Those three are where our work begins.",
-         top=5.75, color=BLUE, size=14)
-    notes(s, "[0:50] Six findings. Lead with one and two: the method is specified two "
+         top=5.85, color=BLUE, size=14)
+    notes(s, "[0:50] Seven findings. Lead with one and two: the method is specified two "
              "incompatible ways, and the headline is a training score. Then the three "
              "structural gaps at the bottom -- each becomes one of our contributions.")
 
     # 6 --------------------------------------------------------- methodology
     s = slide(prs, "Proposed Methodology",
-              "Upload sums, not weights: exact federation, then screen and secure it")
-    for i, (name, y) in enumerate([("Hospital A", 1.45), ("Hospital B", 2.75),
-                                   ("Hospital K", 4.05)]):
-        box(s, 0.5, y, 3.5, 1.1,
-            name + "\nIoMT + lab records stay here\nscale with global mean/std\n"
-                   "upload A_k = H'H,  B_k = H'T", fill=BLUE, size=10)
-        arrow(s, 4.0, y + 0.55, 4.75, 2.95)
-    box(s, 4.8, 2.3, 2.5, 1.3, "Secure aggregation\nmasking or Paillier\nserver sees only the sum\n(optional)",
-        fill=GREY, size=10)
-    arrow(s, 7.3, 2.95, 7.95, 2.95)
-    box(s, 8.0, 1.85, 2.75, 2.2,
-        "Edge server\n1. screen: drop a hospital\nthe others contradict\n2. sum A and B\n"
-        "3. solve once:\nbeta = (A + I/C)^-1 B", fill=NAVY, size=10)
-    arrow(s, 10.75, 2.95, 11.15, 2.95)
-    box(s, 11.2, 2.15, 1.75, 1.6, "Bedside\nscreen a patient\nOS-ELM update\nin 0.1 ms",
-        fill=RGBColor(0x6A, 0x9A, 0x3C), size=10)
-    arrow(s, 9.35, 4.05, 4.0, 4.6, color=BLUE, label="broadcast layer weights and beta")
+              "Upload sums, not weights: exact federation, then screen it OR secure it")
+    for name, y in [("Hospital A", 1.4), ("Hospital B", 2.55), ("Hospital K", 3.7)]:
+        box(s, 0.4, y, 3.0, 1.0, name + "\nrecords stay here\nuploads H'H and H'T",
+            fill=BLUE, size=14)
+        arrow(s, 3.4, y + 0.5, 3.7, y + 0.5, head=False)
+    # Every hospital reaches the same fork: one route or the other, not both.
+    arrow(s, 3.7, 1.9, 3.7, 4.2, head=False)
+    arrow(s, 3.7, 2.1, 4.0, 2.1)
+    arrow(s, 3.7, 4.0, 4.0, 4.0)
+    box(s, 4.05, 1.4, 3.5, 1.4,
+        "Either: secure aggregation\nserver sees only the sum\ncannot screen", fill=GREY, size=14)
+    box(s, 4.05, 3.3, 3.5, 1.4,
+        "Or: screening\nserver sees each upload\ndrops a contradicted one", fill=GREY, size=14)
+    arrow(s, 7.55, 2.1, 7.9, 2.7)
+    arrow(s, 7.55, 4.0, 7.9, 3.4)
+    box(s, 7.95, 1.9, 3.0, 2.2,
+        "Edge server\nsum A and B, solve once:\nbeta = (A + I/C)^-1 B\nbroadcast to hospitals",
+        fill=NAVY, size=14)
+    arrow(s, 10.95, 3.0, 11.2, 3.0)
+    box(s, 11.25, 2.2, 1.75, 1.6, "Bedside\nscreen a\npatient", fill=RGBColor(0x6A, 0x9A, 0x3C),
+        size=14)
     bullets(s, [
         "**Key fact:** the ridge solution needs the data only through two sums, A = SUM H_k'H_k and B = SUM H_k'T_k -- so summing uploads gives the **exact centralised model**. Same for each autoencoder layer, and for the mean/std used in preprocessing.",
-        "**Rounds:** 4 training rounds (3 autoencoder layers + output layer), plus 1 for preprocessing statistics. Clients share hidden weights through a broadcast seed.",
-        "**Data:** UCI Chronic Kidney Disease, 400 patients, 24 routine clinical features, 250 CKD / 150 not; the paper's 70/30 split (280 / 120).",
-    ], top=5.2, size=13, height=2.2)
+        "**Today the two protections are alternatives:** screening must see each upload, secure aggregation hides them. Combining them is the first end-term task.",
+        "**Rounds:** 4 training rounds + 1 for preprocessing. **Data:** UCI CKD, 400 patients, 24 features, 280 / 120 split.",
+    ], top=4.95, size=14, height=2.3)
     notes(s, "[1:00] Walk the diagram left to right. Each hospital turns its records into "
-             "two small matrices. Optionally they are masked or encrypted. The server "
-             "screens, sums and solves once, then broadcasts. The key fact on the first "
+             "two small matrices. Then one of two routes: secure aggregation, where the "
+             "server sees only the sum, or screening, where it sees each upload and can "
+             "drop a bad one -- not both yet. The server sums and solves once, then "
+             "broadcasts. The key fact on the first "
              "bullet is the whole idea: the solution depends on the data only through "
              "sums, so summing is exact, not approximate.")
 
@@ -374,29 +403,29 @@ def build():
               "Screened exact federated Deep ELM, server's view")
     code(s,
          "Algorithm 1   Screened exact federated Deep ELM\n"
-         "Input: K hospitals, layer sizes (128, 64, 32), ridge C, shared seed\n"
-         "\n"
-         "Round 0   each hospital k sends column counts and sums (n, Sx, Sx^2)\n"
-         "          server returns global fill values, mean, std\n"
-         "for layer l = 1..3                                   # rounds 1-3\n"
-         "    server broadcasts random W_l, b_l from the shared seed\n"
-         "    hospital k:  H = g(Z_k W_l + b_l);  sends A_k = H'H,  B_k = H'Z_k\n"
-         "    server:      v_l = (SUM A_k + I/C)^-1 SUM B_k;  broadcasts v_l\n"
-         "    hospital k:  Z_k <- g(Z_k v_l')\n"
-         "Round 4   hospital k sends A_k = Z_k'Z_k,  B_k = Z_k'T_k,  n_k\n"
-         "    repeat                                           # screening\n"
-         "        for each k:  beta_-k = (A - A_k + I/C)^-1 (B - B_k)\n"
-         "                     agree_k = trace(beta_-k' B_k) / n_k\n"
-         "        if min agree_k >= 0: stop   else drop that hospital\n"
-         "    beta = (SUM_kept A_k + I/C)^-1 SUM_kept B_k;  broadcast\n"
-         "Output: the centralised model exactly, whenever no hospital is dropped",
-         0.6, 1.4, 8.3, 4.6, size=13)
+         "Input: K hospitals, layers (128, 64, 32), ridge C, seed\n"
+         "Round 0: hospitals send counts and sums; server\n"
+         "         returns global fill values, mean, std\n"
+         "for layer l = 1..3                       # rounds 1-3\n"
+         "  server broadcasts W_l, b_l from the shared seed\n"
+         "  hospital k: H = g(Z_k W_l + b_l)\n"
+         "              sends A_k = H'H, B_k = H'Z_k\n"
+         "  server: v_l = (SUM A_k + I/C)^-1 SUM B_k\n"
+         "  hospital k: Z_k <- g(Z_k v_l')\n"
+         "Round 4: hospital k sends Z_k'Z_k, Z_k'T_k, n_k\n"
+         "  repeat                                 # screening\n"
+         "    beta_-k = (A - A_k + I/C)^-1 (B - B_k)\n"
+         "    agree_k = trace(beta_-k' B_k) / n_k\n"
+         "  until min agree_k >= 0, dropping the lowest\n"
+         "  beta = (SUM_kept A_k + I/C)^-1 SUM_kept B_k\n"
+         "Output: the centralised model, if nobody is dropped",
+         0.5, 1.4, 8.5, 5.4, size=14)
     bullets(s, [
         "**agree_k** = average of <prediction, label> over hospital k's own patients, under the model the **other** hospitals trained.",
         "Negative = the others' model says k's labels are systematically backwards: an attacker, or a site that codes its outcome the wrong way round.",
-        "**No tuned threshold.** Zero means worse than a coin flip on that hospital.",
+        "**No tuned threshold.** Labels are coded +1 / -1, so zero means worse than a coin flip on that hospital.",
         "Uses only statistics already uploaded: no extra round, no raw data.",
-    ], left=9.15, top=1.4, width=3.7, size=13, height=5.3)
+    ], left=9.2, top=1.4, width=3.75, size=14, height=5.4)
     notes(s, "[0:40] The algorithm on one slide. Rounds zero to four are the exact "
              "federation. The screening loop is ours: for each hospital, fit the model "
              "on everyone else and ask whether it agrees with this hospital's labels. "
@@ -405,9 +434,9 @@ def build():
     # 8 ------------------------------------------------- work done + challenges
     s = slide(prs, "Work Done", "What we built, and the problems we hit on the way")
     bullets(s, [
-        f"**~{lines_of_code():,} lines of Python**, NumPy + scikit-learn; no deep learning framework -- an ELM is one linear solve.",
+        f"**{lines_of_code():,} lines of Python** in src/ and app.py (with comments), NumPy + scikit-learn; no deep learning framework -- an ELM is one linear solve.",
         "**src/** data, rtsdelm, fl, crypto, attacks, metrics, experiments, figures",
-        f"**12 experiments** -> {n_csv} CSVs, {n_fig} figures; 10 seeds where seeds matter.",
+        f"**14 experiments** -> {n_csv} CSVs, {n_fig} figures; 10 seeds where seeds matter.",
         "**Self-check in every module:** exact == centralised (1e-8), Deep ELM bit-identical, OS-ELM == batch (6e-14), crypto reconstructs the sum, metrics reproduce the paper's Tables 2-3.",
         "**Live demo:** five hospital nodes, skew, attack, encryption, patient screening.",
     ], left=0.5, top=1.45, width=4.6, size=13, height=5.5)
@@ -429,7 +458,7 @@ def build():
     # 9 ------------------------------------------------- results: reproduction
     s = slide(prs, "Results 1 - Reproducing the paper",
               "The paper's number sits between two incompatible readings of its own method")
-    rows = [["Implementation", "Train", "Test", "Precision"],
+    rows = [["Implementation", "Train", "Test (mean +/- sd)", "Precision"],
             ["A1 Random stacked ELM (literal)",
              f"{a1.train_acc:.2f}", f"{a1.test_acc:.2f} +/- {a1.test_acc_std:.2f}",
              f"{a1.precision:.2f}"],
@@ -445,35 +474,47 @@ def build():
     picture(s, "fig_cv_confidence", 0.55, 3.55, 6.2)
     bullets(s, [
         "**10 seeds**, held-out test set. A1 is the method read literally; B is the method read by its stated hyperparameters.",
-        "**50 cross-validation folds** per model (left): the paper's 95.83% falls **outside every confidence interval**.",
-        "Seed-to-seed spread reaches +/- 3.15 points -- wider than the gaps Table 5 uses to rank methods against each other.",
+        f"**50 cross-validation folds** per model (left, mean +/- 95% CI). One split varies far more than a mean: fold-to-fold sd is {cv.loc[A1, 'std']:.2f} points for A1 and {cv.loc[A2, 'std']:.2f} for A2, so the paper's single-split 95.83% is **consistent with A2**.",
+        "That fold-to-fold spread is wider than the gaps Table 5 uses to rank methods against each other.",
     ], left=7.0, top=4.6, width=5.9, size=13, height=2.4)
-    notes(s, "[0:45] Two readings of the method bracket the paper's number: literal ELM "
-             "90, backprop 98.7. And with 50 folds, 95.83 sits outside every interval. "
-             "The paper's number is not reproducible as one method.")
+    notes(s, f"[0:45] Two readings of the method bracket the paper's number: literal ELM "
+             f"{a1.test_acc:.1f}, backprop {b.test_acc:.1f}. Across 50 folds a single split "
+             f"moves by {cv.loc[A2, 'std']:.1f} points for the autoencoder version, so the "
+             "paper's 95.83 on one split is within that spread -- the issue is which "
+             "method produced it, not the number itself.")
 
     # 10 --------------------------------------------- results: the contribution
     s = slide(prs, "Results 2 - Exact federated aggregation",
-              f"{deep_acc:.2f}% across 5 hospitals, in 4 rounds, identical to centralised")
-    picture(s, "fig_federated_scaling", 0.5, 1.4, 7.3)
-    rows = [["Aggregation (5 nodes)", "Test acc"],
-            ["Naive weight averaging, 20 rounds", f"{fedavg5:.2f}"],
-            ["Exact sufficient statistics, 1 round", f"{f5.exact_test_acc:.2f}"],
-            ["Exact Deep ELM-AE, 4 rounds", f"{deep_acc:.2f}"],
-            ["Paper's reported validation", "95.83"]]
-    table(s, rows, 8.1, 1.6, 4.7, 1.7, size=12, highlight={3})
+              f"{a2.test_acc:.2f} +/- {a2.test_acc_std:.2f}% over 10 seeds, the same predictions "
+              f"as centralised training on every seed and split; {deep_acc:.2f}% on the paper's split")
+    picture(s, "fig_federated_scaling", 0.4, 1.4, 6.9)
+    acc = lambda r: f"{r.test_acc_mean:.1f} +/- {r.test_acc_std:.1f}"
+    rows = [["5 nodes, 10 seeds, 20 rounds", "IID", "Dirichlet 0.1"],
+            ["Naive weight averaging"] + [acc(px(sp, "naive averaging"))
+                                          for sp in ("IID", "Dirichlet 0.1")]]
+    rows += [[f"FedProx, mu = {mu:g}"] + [acc(px(sp, "FedProx", mu))
+                                          for sp in ("IID", "Dirichlet 0.1")]
+             for mu in (0.1, 1.0, 10.0)]
+    rows += [["Exact, same random-stack ELM"] + [acc(px(sp, "exact aggregation"))
+                                                 for sp in ("IID", "Dirichlet 0.1")],
+             ["Exact Deep ELM-AE, 4 rounds"] + [f"{a2.test_acc:.1f} +/- {a2.test_acc_std:.1f}"] * 2,
+             ["Paper's reported validation", "95.83", "--"]]
+    table(s, rows, 7.5, 1.45, 5.5, 3.2, size=11, highlight={6},
+          widths=[2.6, 1.45, 1.45])
     bullets(s, [
-        "Weight averaging **degrades** as hospitals are added: 87.5% at 2 nodes down to 77.5% at 10.",
-        "Exact aggregation is **flat** -- the result does not depend on how the data was split, at all.",
-        f"**Trade-off, stated plainly:** 4 rounds instead of 20, but more bytes -- {deep_kib:,.0f} KiB vs {avg_kib:,.0f} KiB, because each layer uploads a matrix, not a vector.",
-    ], left=8.1, top=3.7, width=4.7, size=13, height=2.6)
+        f"**Split evenly, averaging is close to exact** ({px('IID', 'naive averaging').test_acc_mean:.1f} vs {px('IID', 'exact aggregation').test_acc_mean:.1f}). **Under skew it falls to {px('Dirichlet 0.1', 'naive averaging').test_acc_mean:.1f}**; FedProx narrows the gap but does not close it. Exact does not depend on the split.",
+        f"**Trade-off:** 4 rounds instead of 20, but {deep_kib:,.0f} KiB vs {avg_kib:,.0f} KiB -- each layer uploads a matrix, not a vector.",
+    ], left=7.5, top=4.75, width=5.5, size=12, height=1.9)
     note(s, "The mean of several exact least-squares solutions is not the solution "
-            "of the pooled problem. The sum of their sufficient statistics is.",
-         top=6.5, color=BLUE, size=13)
-    notes(s, "[0:50] The headline. Averaging the paper's way gets 81.7 and falls as "
-             "hospitals are added. Summing gets 98.3 at every node count, provably equal "
-             "to centralised. Say the trade-off before anyone asks: fewer rounds, more "
-             "bytes -- about 1.4 MB total, still small.")
+            "of the pooled problem. The sum of their sufficient statistics is. "
+            "(Left chart: one seed, 42.)",
+         top=6.65, color=BLUE, size=13)
+    notes(s, f"[0:50] The headline. Summing gives {a2.test_acc:.2f} plus or minus "
+             f"{a2.test_acc_std:.2f} over ten seeds, with exactly the predictions pooling "
+             "would give, on every seed and split we tried. On an even split averaging "
+             "is nearly as good; under skew it collapses and FedProx, the paper's other "
+             "baseline, only partly repairs it. Say the trade-off before anyone asks: "
+             "fewer rounds, more bytes -- about 1.4 MB total, still small.")
 
     # 11 ---------------------------------------------------- results: privacy
     s = slide(prs, "Results 3 - Privacy, measured rather than asserted",
@@ -481,14 +522,16 @@ def build():
     picture(s, "fig_mia_auc", 0.45, 1.35, 6.5)
     picture(s, "fig_crypto_overhead", 7.1, 1.35, 5.8)
     bullets(s, [
-        "**Membership-inference AUC is 0.50 before any encryption** -- the attacker is at chance, so there is no 45% to reduce. With 400 records there is very little to memorise.",
-        "**Encryption of updates and leakage from the model are different protections.** The final model is bit-identical with and without Paillier, which is why both rows measure 0.526.",
-        f"**Measured Paillier cost:** {cry.iloc[0].paillier_seconds:.1f} s and {cry.iloc[0].bandwidth_inflation_x:.0f}x bandwidth at a 1024-bit key, versus the paper's +15%. Ciphertext is 2x the key size per value -- the inflation is structural.",
+        f"**Membership-inference AUC is {auc_lo:.2f}-{auc_hi:.2f} across every model and setting, near chance (0.5).** The paper's '45% to under 5%' has no stated baseline, and we could not reproduce one.",
+        f"**Encryption of updates and leakage from the model are different protections.** The final model is bit-identical with and without Paillier, so both rows measure {auc_plain:.3f}. The noise chart adds Gaussian noise to the released model and reports no epsilon: not formal DP.",
+        f"**Measured Paillier cost, as time:** encrypting, summing and decrypting the uploads takes {ab.loc[1024].time_ratio / 1e6:.1f} million times as long as a plaintext sum at a 1024-bit key ({ab.loc[2048].time_ratio / 1e6:.1f} million at 2048-bit, extrapolated), versus the paper's +15% (1.15x). Bandwidth grows {ab.loc[1024].bandwidth_inflation_x:.0f}x too.",
         "**What does hold:** raw records never leave the hospital, and the server sees only the masked total. Both primitives verified correct to 5e-13 (masking) and 9e-07 (Paillier).",
     ], left=0.5, top=4.55, width=12.4, size=13, height=2.6)
-    notes(s, "[0:35] Attack AUC is 0.5 before encryption: nothing to improve on. "
-             "Encryption protects the upload, not the released model. And Paillier costs "
-             "32 times the bandwidth, not 15 percent.")
+    notes(s, f"[0:35] Attack AUC stays between {auc_lo:.2f} and {auc_hi:.2f}, near chance, "
+             "with or without encryption. Encryption protects the upload, not the released "
+             f"model. And Paillier takes about {ab.loc[1024].time_ratio / 1e6:.0f} million "
+             "times as long as plain addition, not 15 percent longer -- a large multiple of "
+             "an almost free operation, still seconds in absolute terms.")
 
     # 12 ------------------------------------------- results: untested claims
     s = slide(prs, "Results 4 - The claims the paper never tested",
@@ -513,26 +556,28 @@ def build():
     picture(s, "fig_preprocessing", 7.9, 1.35, 5.1)
     bullets(s, [
         f"**Screening.** Two poisoned hospitals of five: **{iid2.exact_acc:.1f}% -> {iid2.screened_acc:.1f}%**, against {worst_fedavg2:.1f}% for the best weight-based defence. One poisoned under moderate skew: {d05_1.exact_acc:.1f}% -> {d05_1.screened_acc:.1f}%. With no attacker it excluded nobody in {honest_runs} of {honest_runs} runs ({honest_fp} false alarms) -- exactness kept.",
-        "**Where it fails, stated plainly:** under extreme skew, or when poisoned hospitals hold most of a class, they are the consensus and screening can remove the honest side. That is the honest-majority assumption every robust aggregator makes.",
-        f"**Preprocessing.** Scaling each hospital separately, as the paper says, falls to {pre_loc:.1f}% under severe skew. Summed statistics give {pre_fed:.1f}% at every split -- exact, nothing pooled. (Slightly above 98.33 because a median is not a sum, so we impute with the mean.)",
-    ], left=0.5, top=4.4, width=12.4, size=12.5, height=2.9)
+        "**Where it fails:** if poisoned hospitals hold most of a class they are the consensus, and screening can remove the honest side -- the honest-majority assumption every robust aggregator makes. "
+        f"**And single uploads leak records:** from its first-layer upload a curious server rebuilt every record of {(one.pct_recovered == 100).sum()} of {len(one)} hospitals ({(one_only.pct_recovered == 100).sum()} of {len(one_only)} from H'H alone); from the sum over all {rec_sum.n_records} patients, {rec_sum.pct_recovered:.0f}%. Screening reads single uploads, so today it cannot run under secure aggregation.",
+        f"**Preprocessing.** Scaling each hospital separately, as the paper says, falls to {pre_loc:.1f}% under severe skew. Summed statistics give {pre_fed:.1f}% at every split, nothing pooled (above {deep_acc:.2f} because a median is not a sum, so we impute with the mean).",
+    ], left=0.5, top=4.35, width=12.4, size=12, height=3.0)
     notes(s, "[0:50] Our two additions. Left: screening rescues the model from two "
              "poisoned hospitals -- 69 to 96 -- where every standard defence was at 66 or "
-             "below, and with no attacker it never fires. Say the failure case yourself. "
+             "below, and with no attacker it never fires. Say both failure cases yourself, "
+             "including that we rebuilt a whole hospital's records from its upload. "
              "Right: per-hospital scaling breaks under skew; summed statistics do not.")
 
     # 14 ------------------------------------------------- conclusion & future
     s = slide(prs, "Conclusion and Future Work")
     bullets(s, [
         "**What held up.** A closed-form model is an excellent fit for federated healthcare: milliseconds per hospital, tiny uploads.",
-        "**What did not.** The headline is a training score; the method is specified two ways; the precision, privacy and overhead figures do not survive measurement.",
-        f"**Our contribution.** Summing sufficient statistics makes federation exact: **{deep_acc:.2f}% across 5 hospitals in 4 rounds**, vs {fedavg5:.2f}% for the paper's procedure. Extended to preprocessing, and made robust by leave-one-out screening.",
+        "**What did not.** The headline is a training score; the method is specified two ways; the precision, privacy and overhead figures could not be verified as reported.",
+        f"**Our contribution.** Summing sufficient statistics makes federation exact: **{a2.test_acc:.2f} +/- {a2.test_acc_std:.2f}% across 5 hospitals in 4 rounds**, the model pooling would give; under severe skew weight averaging falls to {px('Dirichlet 0.1', 'naive averaging').test_acc_mean:.1f}%. Extended to preprocessing, and made robust by leave-one-out screening.",
         "**Future work:** real hospitals, a real network, harder attackers -- the plan for the end-term is on the next slide.",
     ], left=0.5, width=7.3, size=15)
     box(s, 8.1, 1.45, 4.75, 5.3,
         "What this gives the real world\n\n"
         "Hospitals that may not share records can train one CKD screening model "
-        "and get exactly the model pooling would give -- privacy costs no accuracy.\n\n"
+        "and get exactly the model pooling would give -- federation costs no accuracy.\n\n"
         "A hospital's part is a few small matrices computed in milliseconds on a "
         "CPU: workable for a district hospital, no GPU.\n\n"
         "A site whose labels are backwards -- an everyday data-integration bug as "
@@ -548,34 +593,34 @@ def build():
               "From simulated hospitals to real ones")
     rows = [["When", "What", "Why it makes the work more real", "Done when"],
             ["Weeks 1-2",
+             "Screening and secure aggregation together",
+             "A single upload gives a hospital's records away; today screening needs those single uploads",
+             "Screening that works on masked sums, or a clear negative result"],
+            ["Weeks 3-4",
              "UCI Heart Disease: 4 real hospitals (Cleveland, Hungary, Switzerland, VA Long Beach), ~920 patients",
              "Replaces simulated splits with sites that genuinely differ in patients and in what they record",
              "Exact federation, screening and federated preprocessing re-run per real site"],
-            ["Weeks 3-4",
+            ["Weeks 5-6",
              "Each hospital on its own laptop, uploads over the network (Flower or sockets)",
              "Replaces the in-process simulator with real transport, delays and drop-outs",
              "Live multi-laptop demo; measured bytes and latency"],
-            ["Weeks 5-6",
+            ["Weeks 7-8",
              "Harder attackers: partial label flips (10-50%), an attacker who knows the rule",
              "Today screening is tested only against whole-site flips, the easiest case",
              "Detection rate vs flip fraction, with the breaking point stated"],
-            ["Stretch, with guide",
-             "Screening and secure aggregation together",
-             "Today they exclude each other; solving it is a research contribution",
-             "A working protocol, or a clear negative result"],
             ["Final weeks",
              "End-term report; reproducibility write-up if the guide approves",
              "Turns the audit into something others can cite",
              "Report submitted"]]
-    table(s, rows, 0.6, 1.45, 12.1, 4.9, size=12, highlight={4},
+    table(s, rows, 0.6, 1.45, 12.1, 4.9, size=12, highlight={1},
           widths=[1.5, 3.9, 3.7, 3.0])
     note(s, "Already done at mid-term: reproduction, audit, exact federation, screening, "
             "federated preprocessing, demo. The end-term moves all of it onto real data and "
             "a real network.", top=6.5, color=BLUE, size=13)
-    notes(s, "[0:25] The plan. Weeks one and two: real hospitals instead of simulated ones "
-             "-- the UCI heart disease data already comes from four separate sites. Then a "
-             "real network, then harder attackers. The stretch goal, with our guide, is the "
-             "open problem: screening and encryption together. Thank you.")
+    notes(s, "[0:25] The plan. Weeks one and two: the open problem, screening and secure "
+             "aggregation together, because one upload alone gives a hospital's records "
+             "away. Then real hospitals -- the UCI heart disease data already comes from "
+             "four separate sites -- then a real network, then harder attackers. Thank you.")
 
     # 16 ------------------------------------------------------------ backup
     s = slide(prs, "Backup - how to check any number in this deck")
@@ -583,19 +628,21 @@ def build():
         "**Repository:** github.com/yashvi-26/fused-federated-learning-healthcare5",
         "**Reproduce everything:**",
         (1, "pip install -r requirements.txt"),
-        (1, "python -m src.experiments --all      # 12 experiments, ~6 min, writes results/*.csv"),
+        (1, "python -m src.experiments --all      # 14 experiments, writes results/*.csv"),
         (1, "python -m src.figures               # all figures"),
         (1, "python ppt/build_ppt.py             # regenerates this deck from those CSVs"),
         (1, "streamlit run app.py                # the live demo"),
-        "**Verify correctness:** python -m src.fl / src.crypto / src.rtsdelm / src.data / src.metrics -- each module self-checks with asserts.",
+        "**Verify correctness:** python -m src.fl / src.crypto / src.rtsdelm / src.data / src.metrics / src.attacks -- each module self-checks with asserts.",
         "**Full write-up:** docs/FINDINGS.md -- every claim above with its source file.",
-        "**No number in this deck was typed by hand.** build_ppt.py reads results/*.csv at build time.",
+        "**Every measured number is read from results/*.csv at build time** by build_ppt.py. The paper's own numbers are typed.",
     ], size=16)
     notes(s, "Backup only -- show if asked how to verify a number.")
 
     # 17 ------------------------------------------------------- backup: Table 5
     s = slide(prs, "Backup - accuracy against the paper's Table 5")
     picture(s, "fig2_accuracy_comparison", 2.4, 1.3, 8.5)
+    note(s, "Axis starts at 80%, which makes the gaps look larger than they are.",
+         top=6.85, size=12)
     notes(s, "Backup only -- the paper's comparison table with our measurements beside it. "
              "Grey bars are reported by the paper, blue are measured by us.")
 

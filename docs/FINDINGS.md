@@ -182,16 +182,20 @@ The paper reports a single 70/30 split and no variance. With 400 records, one sp
 is 120 test points, so one patient is 0.83 accuracy points. We ran 10 seeds x
 stratified 5-fold = 50 folds per model (`results/e6_cv_summary.csv`):
 
-| Model | CV accuracy | 95% CI | Paper's 95.83 inside CI? |
-|---|---|---|---|
-| A1 random stacked ELM | 92.13 +/- 3.15 | [91.25, 93.00] | no |
-| A2 Deep ELM-AE | 97.15 +/- 2.01 | [96.59, 97.71] | no |
-| A3 single-layer ELM | 97.50 +/- 1.73 | [97.02, 97.98] | no |
-| B Adam MLP | 99.20 +/- 0.90 | [98.95, 99.45] | no |
+| Model | CV accuracy (mean +/- sd over folds) | 95% CI of the mean |
+|---|---|---|
+| A1 random stacked ELM | 92.13 +/- 3.15 | [91.25, 93.00] |
+| A2 Deep ELM-AE | 97.15 +/- 2.01 | [96.59, 97.71] |
+| A3 single-layer ELM | 97.50 +/- 1.73 | [97.02, 97.98] |
+| B Adam MLP | 99.20 +/- 0.90 | [98.95, 99.45] |
 
-The paper's number falls outside every interval -- below the two strong variants and
-above the weak one. The spread across seeds (up to +/- 3.15 for A1) is larger than
-most of the gaps Table 5 uses to rank methods against each other.
+The confidence interval is for the *mean* over 50 folds. The paper reports *one*
+split, which must be compared with the fold-to-fold spread (the sd column), not with
+the interval: the paper's 95.83% is within one sd of A2, so it is consistent with the
+autoencoder reading. An earlier version of this section compared it with the
+intervals and called it outside all of them; that was the wrong comparison. The
+fold-to-fold spread (up to 3.15 points for A1) is larger than most of the gaps
+Table 5 uses to rank methods against each other.
 
 ---
 
@@ -232,9 +236,17 @@ because each node's local problem gets smaller and more ill-conditioned. Exact
 aggregation is **flat**, by construction: the result does not depend on how the data
 was divided at all.
 
-The headline comparison: **98.33% validation accuracy, federated across 5 hospitals,
-in 4 rounds, provably identical to centralised training** -- against the paper's
-95.83%, and against the 81.67% that the paper's own described procedure delivers.
+The headline comparison: **97.25 +/- 1.62% validation accuracy over 10 seeds
+(98.33% on seed 42), federated across 5 hospitals in 4 rounds, with exactly the
+predictions of centralised training** -- `src/fl.py` asserts identical predictions on
+all 10 seeds under IID and Dirichlet 0.1 splits.
+
+The table above is one seed. Over 10 seeds (`results/e14_fedprox.csv`, same
+random-stack ELM, 20 rounds) weight averaging on an even split is close to exact
+(90.00 vs 90.33); the gap opens under skew, where it falls to 66.0 +/- 16.3 while
+exact stays at 90.33. FedProx, the paper's other named baseline, is one ridge term for
+an ELM (`fl._local_solve` with mu > 0); it narrows that gap (71.6 / 73.5 / 77.5 for
+mu = 0.1 / 1 / 10) but does not close it.
 
 Two further consequences, both free:
 
@@ -245,7 +257,25 @@ Two further consequences, both free:
 * **Privacy.** `A_k` and `B_k` are *sums*. Additive masking and additively
   homomorphic encryption apply to them directly and without modification -- which is
   precisely the protocol the paper claims to run but never specifies. The paper's
-  weight-averaging formulation does not have this property as cleanly.
+  weight-averaging formulation does not have this property as cleanly. Secure
+  aggregation is not optional, though: see Limitation 1 below.
+
+## Limitation 1 - a single upload gives a hospital's records away
+
+A hospital's first-layer upload is `A_k = H'H` and `B_k = H'X` with
+`H = relu(X W + b)`, and the server knows `W, b` from the shared seed. For 56
+patients that is 1,344 unknowns against more than 11,000 equations. A curious server
+can solve for the records: `attacks.invert_upload` fits them by least squares,
+starting from a smooth softplus and sharpening it to ReLU, and
+`attacks.match_records` pairs them with the true records (Hungarian assignment).
+`results/e13_reconstruction.csv` reports, per hospital, the restart that best fits
+the upload (the attacker's own criterion), on IID and Dirichlet 0.1 splits:
+see that file for the per-hospital recovery rates, from `A_k, B_k` and from `A_k`
+alone. The sum over all 280 patients, which is all secure aggregation reveals, does
+not give the records back.
+
+So the uploads are private only under secure aggregation, and screening reads
+single uploads. Making screening work on masked sums is the first end-term task.
 
 ## Improvement 2 - heterogeneity, which the paper names but never tests
 
