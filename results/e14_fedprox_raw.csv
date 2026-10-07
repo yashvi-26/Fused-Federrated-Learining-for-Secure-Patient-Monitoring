@@ -1,0 +1,101 @@
+split,seed,method,mu,test_acc
+IID,0,naive averaging,0.0,95.0
+IID,0,FedProx,0.1,93.33333333333333
+IID,0,FedProx,1.0,93.33333333333333
+IID,0,FedProx,10.0,93.33333333333333
+IID,0,exact aggregation,,94.16666666666667
+IID,1,naive averaging,0.0,94.16666666666667
+IID,1,FedProx,0.1,93.33333333333333
+IID,1,FedProx,1.0,94.16666666666667
+IID,1,FedProx,10.0,95.0
+IID,1,exact aggregation,,94.16666666666667
+IID,2,naive averaging,0.0,89.16666666666667
+IID,2,FedProx,0.1,90.0
+IID,2,FedProx,1.0,90.83333333333333
+IID,2,FedProx,10.0,90.0
+IID,2,exact aggregation,,89.16666666666667
+IID,3,naive averaging,0.0,85.83333333333333
+IID,3,FedProx,0.1,89.16666666666667
+IID,3,FedProx,1.0,91.66666666666666
+IID,3,FedProx,10.0,89.16666666666667
+IID,3,exact aggregation,,89.16666666666667
+IID,4,naive averaging,0.0,90.0
+IID,4,FedProx,0.1,90.0
+IID,4,FedProx,1.0,91.66666666666666
+IID,4,FedProx,10.0,90.0
+IID,4,exact aggregation,,91.66666666666666
+IID,5,naive averaging,0.0,88.33333333333333
+IID,5,FedProx,0.1,89.16666666666667
+IID,5,FedProx,1.0,88.33333333333333
+IID,5,FedProx,10.0,86.66666666666667
+IID,5,exact aggregation,,86.66666666666667
+IID,6,naive averaging,0.0,89.16666666666667
+IID,6,FedProx,0.1,86.66666666666667
+IID,6,FedProx,1.0,88.33333333333333
+IID,6,FedProx,10.0,89.16666666666667
+IID,6,exact aggregation,,88.33333333333333
+IID,7,naive averaging,0.0,88.33333333333333
+IID,7,FedProx,0.1,90.0
+IID,7,FedProx,1.0,87.5
+IID,7,FedProx,10.0,90.0
+IID,7,exact aggregation,,88.33333333333333
+IID,8,naive averaging,0.0,89.16666666666667
+IID,8,FedProx,0.1,87.5
+IID,8,FedProx,1.0,86.66666666666667
+IID,8,FedProx,10.0,88.33333333333333
+IID,8,exact aggregation,,89.16666666666667
+IID,9,naive averaging,0.0,90.83333333333333
+IID,9,FedProx,0.1,93.33333333333333
+IID,9,FedProx,1.0,93.33333333333333
+IID,9,FedProx,10.0,93.33333333333333
+IID,9,exact aggregation,,92.5
+Dirichlet 0.1,0,naive averaging,0.0,60.0
+Dirichlet 0.1,0,FedProx,0.1,60.0
+Dirichlet 0.1,0,FedProx,1.0,55.833333333333336
+Dirichlet 0.1,0,FedProx,10.0,62.5
+Dirichlet 0.1,0,exact aggregation,,94.16666666666667
+Dirichlet 0.1,1,naive averaging,0.0,95.0
+Dirichlet 0.1,1,FedProx,0.1,95.0
+Dirichlet 0.1,1,FedProx,1.0,95.0
+Dirichlet 0.1,1,FedProx,10.0,95.0
+Dirichlet 0.1,1,exact aggregation,,94.16666666666667
+Dirichlet 0.1,2,naive averaging,0.0,61.66666666666667
+Dirichlet 0.1,2,FedProx,0.1,65.0
+Dirichlet 0.1,2,FedProx,1.0,64.16666666666667
+Dirichlet 0.1,2,FedProx,10.0,65.83333333333333
+Dirichlet 0.1,2,exact aggregation,,89.16666666666667
+Dirichlet 0.1,3,naive averaging,0.0,51.66666666666667
+Dirichlet 0.1,3,FedProx,0.1,57.49999999999999
+Dirichlet 0.1,3,FedProx,1.0,61.66666666666667
+Dirichlet 0.1,3,FedProx,10.0,77.5
+Dirichlet 0.1,3,exact aggregation,,89.16666666666667
+Dirichlet 0.1,4,naive averaging,0.0,78.33333333333333
+Dirichlet 0.1,4,FedProx,0.1,83.33333333333334
+Dirichlet 0.1,4,FedProx,1.0,84.16666666666667
+Dirichlet 0.1,4,FedProx,10.0,80.0
+Dirichlet 0.1,4,exact aggregation,,91.66666666666666
+Dirichlet 0.1,5,naive averaging,0.0,59.166666666666664
+Dirichlet 0.1,5,FedProx,0.1,60.83333333333333
+Dirichlet 0.1,5,FedProx,1.0,61.66666666666667
+Dirichlet 0.1,5,FedProx,10.0,62.5
+Dirichlet 0.1,5,exact aggregation,,86.66666666666667
+Dirichlet 0.1,6,naive averaging,0.0,53.333333333333336
+Dirichlet 0.1,6,FedProx,0.1,63.33333333333333
+Dirichlet 0.1,6,FedProx,1.0,74.16666666666667
+Dirichlet 0.1,6,FedProx,10.0,89.16666666666667
+Dirichlet 0.1,6,exact aggregation,,88.33333333333333
+Dirichlet 0.1,7,naive averaging,0.0,86.66666666666667
+Dirichlet 0.1,7,FedProx,0.1,89.16666666666667
+Dirichlet 0.1,7,FedProx,1.0,89.16666666666667
+Dirichlet 0.1,7,FedProx,10.0,91.66666666666666
+Dirichlet 0.1,7,exact aggregation,,88.33333333333333
+Dirichlet 0.1,8,naive averaging,0.0,44.166666666666664
+Dirichlet 0.1,8,FedProx,0.1,58.333333333333336
+Dirichlet 0.1,8,FedProx,1.0,59.166666666666664
+Dirichlet 0.1,8,FedProx,10.0,58.333333333333336
+Dirichlet 0.1,8,exact aggregation,,89.16666666666667
+Dirichlet 0.1,9,naive averaging,0.0,70.0
+Dirichlet 0.1,9,FedProx,0.1,83.33333333333334
+Dirichlet 0.1,9,FedProx,1.0,90.0
+Dirichlet 0.1,9,FedProx,10.0,92.5
+Dirichlet 0.1,9,exact aggregation,,92.5

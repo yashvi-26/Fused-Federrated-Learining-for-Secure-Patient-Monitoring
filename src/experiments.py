@@ -6,7 +6,9 @@ Nothing in the deck or the findings document is typed by hand; every number
 traces back to a CSV produced here.
 """
 import argparse
+import os
 import time
+from concurrent.futures import ProcessPoolExecutor
 import warnings
 from pathlib import Path
 
@@ -22,7 +24,8 @@ from .metrics import all_metrics
 from .fl import (federated_elm, federated_elm_exact,
                  federated_deep_elm_exact, local_stats)
 from .crypto import secure_aggregate_masked, paillier_aggregate
-from .attacks import membership_inference_auc, attack_advantage, gaussian_mechanism
+from .attacks import (membership_inference_auc, attack_advantage, gaussian_mechanism,
+                      invert_upload, match_records)
 
 warnings.filterwarnings("ignore")
 RESULTS = Path(__file__).resolve().parent.parent / "results"
@@ -265,6 +268,8 @@ def e7_crypto():
                 "paillier_seconds": t_he,
                 "paillier_keygen_seconds": timings["keygen"],
                 "masking_overhead_pct": 100 * (t_mask - t_plain) / t_plain,
+                # The paper's +15% is a time overhead, so compare time to time.
+                "time_ratio": t_he / t_plain,
                 "paillier_overhead_pct": 100 * (t_he - t_plain) / t_plain,
                 "plaintext_bytes": n_vals * 8,
                 "ciphertext_bytes": int(n_vals * 2 * key_size / 8),
@@ -463,9 +468,84 @@ def e12_screening():
     return save(summ, "e12_screening")
 
 
+def _invert(job):
+    split, case, hospital, X, A, B, W, b, restart = job
+    t0 = time.perf_counter()
+    X_hat, res = invert_upload(A, B, W, b, len(X), seed=restart)
+    pct, med = match_records(X_hat, X)
+    return {"split": split, "case": case, "hospital": hospital, "n_records": len(X),
+            "restart": restart, "pct_recovered": pct, "median_abs_err": med,
+            "residual": res, "seconds": time.perf_counter() - t0}
+
+
+def e13_reconstruction():
+    """Can a curious server rebuild patient records from what a hospital uploads?
+
+    Attacks the real first-layer upload (A_k = H'H, B_k = H'X) with the public
+    W, b. The sum over all hospitals is what secure aggregation reveals; it is
+    the same matrix under any partition, so it is attacked once.
+    """
+    print("E13  record reconstruction from uploads")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    jobs = []
+    for split, alpha in (("IID", None), ("Dirichlet 0.1", 0.1)):
+        parts = _parts(ytr, alpha, 0)
+        m, _ = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+        W, b = m.projections[0]
+        for k, (p, (A, B)) in enumerate(zip(parts, m.uploads[0])):
+            for r in range(3):
+                jobs.append((split, "one hospital, A_k and B_k", k, Xtr[p], A, B, W, b, r))
+                jobs.append((split, "one hospital, A_k only", k, Xtr[p], A, None, W, b, r))
+    A = sum(u[0] for u in m.uploads[0])
+    B = sum(u[1] for u in m.uploads[0])
+    sums = [("any (sum is partition-free)", "sum over all hospitals", -1, Xtr, A, B, W, b, r)
+            for r in range(3)]
+    # One process per core; stop each one's BLAS from claiming every core too.
+    os.environ["OMP_NUM_THREADS"] = os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    with ProcessPoolExecutor() as ex:
+        raw = pd.DataFrame(list(ex.map(_invert, sums + jobs)))
+    save(raw, "e13_reconstruction_raw")
+    # The attacker cannot see the true records, so per upload it keeps the
+    # restart that fits the upload best.
+    best = raw.loc[raw.groupby(["split", "case", "hospital"]).residual.idxmin()]
+    return save(best.drop(columns="restart").reset_index(drop=True), "e13_reconstruction")
+
+
+def e14_fedprox():
+    """FedProx, the paper's other named baseline, in naive averaging's 20-round loop.
+
+    For an ELM it is closed form: each hospital solves a ridge problem pulled
+    toward the global beta (fl._local_solve with mu > 0). mu = 0 is naive
+    averaging; exact aggregation on the same random-stack model is the
+    reference both are trying to reach.
+    """
+    print("E14  FedProx vs naive averaging vs exact")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    rows = []
+    for split, alpha in (("IID", None), ("Dirichlet 0.1", 0.1)):
+        for s in SEEDS:
+            parts = _parts(ytr, alpha, s)
+            for mu in (0.0, 0.1, 1.0, 10.0):
+                m, _, _ = federated_elm(parts, Xtr, ytr, rounds=20, mu=mu, seed=s)
+                rows.append({"split": split, "seed": s,
+                             "method": "naive averaging" if mu == 0 else "FedProx",
+                             "mu": mu, "test_acc": (m.predict(Xte) == yte).mean() * 100})
+            m, _ = federated_elm_exact(parts, Xtr, ytr, seed=s)
+            rows.append({"split": split, "seed": s, "method": "exact aggregation",
+                         "mu": float("nan"),
+                         "test_acc": (m.predict(Xte) == yte).mean() * 100})
+    raw = pd.DataFrame(rows)
+    save(raw, "e14_fedprox_raw")
+    summ = (raw.groupby(["split", "method", "mu"], sort=False, dropna=False)
+               .test_acc.agg(test_acc_mean="mean", test_acc_std="std", runs="count")
+               .round(2).reset_index())
+    return save(summ, "e14_fedprox")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
-       e11_preprocessing, e12_screening]
+       e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
