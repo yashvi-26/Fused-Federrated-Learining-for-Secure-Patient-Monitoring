@@ -58,6 +58,10 @@ with tab1:
             "Aggregation at the server",
             ["Exact sufficient statistics (ours)",
              "Naive weight averaging (as the paper implies)"])
+        attack = st.checkbox(f"{HOSPITALS[0]} uploads flipped labels "
+                             "(an attack, or a site that codes CKD backwards)")
+        screen = st.checkbox("Screen uploads before summing (ours)", value=True,
+                             disabled=not method.startswith("Exact"))
         go = st.button("Run federated training", type="primary")
 
     alpha = {"IID (identical case mix)": None, "Mild skew": 1.0,
@@ -77,16 +81,20 @@ with tab1:
     if go:
         bar = st.progress(0.0, text="Hospitals training locally...")
         t0 = time.perf_counter()
+        poison = (0,) if attack else ()
         if method.startswith("Exact"):
-            model, nbytes = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+            model, nbytes = federated_deep_elm_exact(parts, Xtr, ytr, seed=42,
+                                                     poison=poison, screen=screen)
             rounds, hist = len(HIDDEN) + 1, None
         else:
             model, hist, nbytes = federated_elm(parts, Xtr, ytr, rounds=20,
+                                                poison=poison,
                                                 Xte=Xte, yte=yte, seed=42)
             rounds = 20
         for i in range(rounds):
             bar.progress((i + 1) / rounds,
-                         text=f"Round {i + 1}/{rounds}: uploading model weights only")
+                         text=f"Round {i + 1}/{rounds}: uploading "
+                              f"{'model weights' if hist else 'summed statistics'} only")
             time.sleep(0.04)
         secs = time.perf_counter() - t0
         bar.empty()
@@ -114,9 +122,24 @@ with tab1:
                        "each hospital solves a different least-squares problem and "
                        "the mean of the solutions is not the solution of the mean.")
         else:
-            st.success("Each node uploaded only two summed matrices (H'H and H'T). "
-                       "Summing them reconstructs the centralised model **exactly** "
-                       "-- federation costs zero accuracy here, at any node count.")
+            dropped = [HOSPITALS[i] for i in range(n_nodes) if i not in model.kept]
+            if dropped:
+                st.error(f"Screening excluded {', '.join(dropped)}: the model the other "
+                         "hospitals trained says its labels are systematically "
+                         "backwards. The rest were summed exactly.")
+            elif attack and screen:
+                st.warning(f"Screening could not overrule {HOSPITALS[0]}: with fewer "
+                           "than three hospitals, or when it reports more of a class "
+                           "than all the others combined, nobody holds enough evidence "
+                           "to outvote it, so its flipped labels went into the sum.")
+            elif attack:
+                st.warning("The flipped labels went straight into the sum -- exact "
+                           "aggregation inherits the attack exactly. Turn screening on.")
+            else:
+                st.success("Each node uploaded only two summed matrices (H'H and H'T). "
+                           "Summing them reconstructs the centralised model **exactly** "
+                           "-- federation costs zero accuracy here, at any node count."
+                           + (" Screening ran and excluded nobody." if screen else ""))
         st.session_state["model"] = model
 
 # ------------------------------------------------------------------ privacy
