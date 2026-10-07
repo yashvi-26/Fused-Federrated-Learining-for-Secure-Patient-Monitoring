@@ -14,7 +14,9 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split, StratifiedKFold
 
-from .data import load_ckd, preprocess, partition_iid, partition_dirichlet
+from .data import (load_ckd, preprocess, preprocess_federated, client_summary,
+                   combine_summaries, apply_transform, partition_iid,
+                   partition_dirichlet)
 from .rtsdelm import DELM, DeepELM_AE, OSELM, make_variant_b, HIDDEN
 from .metrics import all_metrics
 from .fl import (federated_elm, federated_elm_exact,
@@ -380,8 +382,90 @@ def e10_sequential():
     return save(pd.DataFrame(rows), "e10_sequential_latency")
 
 
+SPLITS = {"IID": None, "Dirichlet 0.5": 0.5, "Dirichlet 0.1": 0.1}
+
+
+def _parts(ytr, alpha, seed):
+    return (partition_iid(len(ytr), 5, seed=seed) if alpha is None
+            else partition_dirichlet(ytr, 5, alpha, seed=seed))
+
+
+def e11_preprocessing():
+    """Where do the scaling statistics come from? Every other experiment uses a
+    pooled fit, which a real federation does not have."""
+    print("E11  federated preprocessing")
+    X, y = load_ckd()
+    a, b, ytr, yte = train_test_split(X, y, test_size=0.30, random_state=42, stratify=y)
+    ytr, yte = ytr.to_numpy(), yte.to_numpy()
+    rows = []
+    for split, alpha in SPLITS.items():
+        for s in list(SEEDS)[:5]:
+            parts = _parts(ytr, alpha, s)
+            Xa, Xb, _ = preprocess(a, b)
+            m, _ = federated_deep_elm_exact(parts, Xa, ytr)
+            pooled = (m.predict(Xb) == yte).mean() * 100
+
+            Xa, Xb, _ = preprocess_federated(a, b, parts)
+            m, _ = federated_deep_elm_exact(parts, Xa, ytr)
+            fed = (m.predict(Xb) == yte).mean() * 100
+
+            # The paper read literally: each hospital scales with its own
+            # statistics. A new patient is scaled by whichever hospital sees
+            # them, so average over hospitals.
+            local = [combine_summaries([client_summary(a.iloc[p])]) for p in parts]
+            Xl = np.zeros_like(Xa)
+            for p, prm in zip(parts, local):
+                Xl[p] = apply_transform(a.iloc[p], prm)
+            m, _ = federated_deep_elm_exact(parts, Xl, ytr)
+            loc = np.mean([(m.predict(apply_transform(b, prm)) == yte).mean() * 100
+                           for prm in local])
+            rows.append({"split": split, "seed": s,
+                         "pooled_median_acc": pooled,
+                         "federated_exact_acc": fed,
+                         "local_only_acc": loc})
+    raw = pd.DataFrame(rows)
+    save(raw, "e11_preprocessing_raw")
+    summ = raw.groupby("split", sort=False).agg(["mean", "std"]).drop(columns="seed")
+    summ.columns = ["_".join(c) for c in summ.columns]
+    return save(summ.round(2).reset_index(), "e11_preprocessing")
+
+
+def e12_screening():
+    """Robust AND exact: leave-one-out screening of sufficient statistics."""
+    print("E12  screened exact aggregation under label-flip poisoning")
+    Xtr, Xte, ytr, yte, _ = get_split()
+    rows = []
+    for split, alpha in SPLITS.items():
+        for n_bad in (0, 1, 2):
+            bad = set(range(n_bad))
+            for s in list(SEEDS)[:5]:
+                parts = _parts(ytr, alpha, s)
+                plain, _ = federated_deep_elm_exact(parts, Xtr, ytr, poison=bad)
+                scr, _ = federated_deep_elm_exact(parts, Xtr, ytr, poison=bad,
+                                                  screen=True)
+                rows.append({"split": split, "n_malicious": n_bad, "seed": s,
+                             "exact_acc": (plain.predict(Xte) == yte).mean() * 100,
+                             "screened_acc": (scr.predict(Xte) == yte).mean() * 100,
+                             "honest_excluded": len(set(range(5)) - bad - set(scr.kept)),
+                             "malicious_kept": len(bad & set(scr.kept)),
+                             "malicious_share_of_data":
+                                 sum(len(parts[i]) for i in bad) / len(ytr)})
+    raw = pd.DataFrame(rows)
+    save(raw, "e12_screening_raw")
+    summ = (raw.groupby(["split", "n_malicious"], sort=False)
+               .agg(exact_acc=("exact_acc", "mean"),
+                    screened_acc=("screened_acc", "mean"),
+                    screened_std=("screened_acc", "std"),
+                    honest_excluded=("honest_excluded", "sum"),
+                    malicious_kept=("malicious_kept", "sum"),
+                    runs=("seed", "count"))
+               .round(2).reset_index())
+    return save(summ, "e12_screening")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
-       e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential]
+       e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
+       e11_preprocessing, e12_screening]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

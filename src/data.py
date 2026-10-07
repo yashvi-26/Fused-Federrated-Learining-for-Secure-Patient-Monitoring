@@ -92,6 +92,60 @@ def preprocess(X_train, X_test):
     return Xtr[cols].to_numpy(float), Xte[cols].to_numpy(float), cols
 
 
+# ------------------------------------------------- federated preprocessing
+#
+# preprocess() above fits its statistics on the POOLED training set -- which a
+# federation does not have. The paper says each node preprocesses on its own,
+# but per-node scaling puts every hospital in a different feature space (see
+# results/e11_preprocessing.csv). The fix is the same trick as fl.py: every
+# statistic preprocessing needs is a per-column sum, so hospitals upload sums
+# and the server combines them exactly. Mean imputation replaces the median,
+# because a median is not a sum.
+
+def client_summary(df):
+    """Hospital-side: per-column counts and sums. No record leaves the node."""
+    num = df[NUMERIC]
+    return {"n": len(df), "count": num.notna().sum(), "s1": num.sum(),
+            "s2": (num ** 2).sum(),
+            "cat": {c: (int((df[c] == POSITIVE_LEVEL[c]).sum()),
+                        int(df[c].notna().sum())) for c in CATEGORICAL}}
+
+
+def combine_summaries(summaries):
+    """Server-side: exact global fill values, mean and std from the sums."""
+    n = sum(s["n"] for s in summaries)
+    count = sum(s["count"] for s in summaries)
+    s1 = sum(s["s1"] for s in summaries)
+    s2 = sum(s["s2"] for s in summaries)
+    fill = s1 / count
+    # Moments of the column after imputation: each missing value adds `fill`.
+    S1, S2 = s1 + (n - count) * fill, s2 + (n - count) * fill ** 2
+    mu = S1 / n
+    sd = np.sqrt((S2 - n * mu ** 2) / (n - 1)).replace(0, 1.0)
+    cat_fill = {}
+    for c in CATEGORICAL:
+        pos = sum(s["cat"][c][0] for s in summaries)
+        seen = sum(s["cat"][c][1] for s in summaries)
+        cat_fill[c] = POSITIVE_LEVEL[c] if 2 * pos > seen else "__other__"
+    return fill, mu, sd, cat_fill
+
+
+def apply_transform(df, params):
+    fill, mu, sd, cat_fill = params
+    d = df.copy()
+    d[NUMERIC] = (d[NUMERIC].fillna(fill) - mu) / sd
+    for c in CATEGORICAL:
+        d[c] = (d[c].fillna(cat_fill[c]) == POSITIVE_LEVEL[c]).astype(float)
+    return d[NUMERIC + CATEGORICAL].to_numpy(float)
+
+
+def preprocess_federated(X_train, X_test, parts):
+    """Same output as preprocess(), but built from per-hospital sums only."""
+    params = combine_summaries([client_summary(X_train.iloc[p]) for p in parts])
+    return (apply_transform(X_train, params), apply_transform(X_test, params),
+            NUMERIC + CATEGORICAL)
+
+
 def partition_iid(n, n_clients, seed=42):
     """Even random split of sample indices across clients."""
     rng = np.random.default_rng(seed)
@@ -141,7 +195,17 @@ if __name__ == "__main__":
     assert sum(len(p) for p in dp) == 280
     assert len(set(np.concatenate(dp))) == 280, "Dirichlet partition must not overlap"
 
+    # Federated preprocessing from per-hospital sums == fitting on the pool.
+    pooled = combine_summaries([client_summary(Xtr_df)])
+    for split in (parts, dp):
+        Fa, Fb, _ = preprocess_federated(Xtr_df, Xte_df, split)
+        assert np.allclose(Fa, apply_transform(Xtr_df, pooled), atol=1e-10)
+        assert np.allclose(Fb, apply_transform(Xte_df, pooled), atol=1e-10)
+    assert not np.isnan(Fa).any()
+
     print(f"OK  400 rows, 24 features, class 250 ckd / 150 notckd")
+    print(f"OK  federated preprocessing from per-hospital sums == pooled fit "
+          f"(IID and Dirichlet splits)")
     print(f"    train {Xtr.shape} test {Xte.shape}")
     print(f"    missing values imputed; train-only statistics")
     print(f"    IID sizes      {[len(p) for p in parts]}")

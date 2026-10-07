@@ -70,6 +70,56 @@ def aggregate_exact(stats, C, d):
     return np.linalg.solve(A + np.eye(d) / C, B)
 
 
+def screened_aggregate(stats, C, d):
+    """Exact aggregation that first excludes hospitals the others contradict.
+
+    The paper says the server rules out "any institution's results that are
+    unexpected" but never says how. Robust aggregators (median, Krum) work on
+    weights and throw exactness away. This works on the sufficient statistics:
+
+        beta_-k = (A - A_k + I/C)^-1 (B - B_k)        model from everyone else
+        agree_k = trace(beta_-k^T B_k) / n_k
+
+    agree_k is the mean, over hospital k's own records, of <prediction, label>
+    under the model the REST of the federation trained -- computed from the
+    statistics already uploaded, no extra round and no raw data. Positive means
+    the others' model agrees with k's labels; negative means it says k's labels
+    are systematically backwards. The most negative hospital is dropped and the
+    scores are recomputed, until nobody is negative.
+
+    No tuned threshold: zero is "worse than a coin flip on this hospital". With
+    no attacker nobody is negative, so the result stays exact.
+
+    The others may only judge k if, for every class k holds, they hold at least
+    a tenth as many records of it (stats[i][3] = per-class counts). Under label
+    skew a hospital can hold nearly all of one class; the rest have barely seen
+    it, so their model "disagrees" with honest labels -- unjudgeable, not
+    guilty. The 0.1 is the one tuned constant: over 160 splits (2-5 nodes, IID
+    to Dirichlet 0.1) it drops no honest hospital when nobody attacks, where 0
+    dropped 4 and 1.0 kept far more attackers.
+    Returns (beta, indices kept).
+    """
+    keep = list(range(len(stats)))
+    while len(keep) > 2:
+        A = sum(stats[i][0] for i in keep)
+        B = sum(stats[i][1] for i in keep)
+        N = sum(stats[i][3] for i in keep)
+        agree = {}
+        for i in keep:
+            Ak, Bk, nk, Nk = stats[i]
+            if np.any(N - Nk < 0.1 * Nk):
+                continue
+            b = np.linalg.solve(A - Ak + np.eye(d) / C, B - Bk)
+            agree[i] = float(np.sum(b * Bk)) / nk
+        if not agree:
+            break
+        worst = min(agree, key=agree.get)
+        if agree[worst] >= 0:
+            break
+        keep.remove(worst)
+    return aggregate_exact([stats[i] for i in keep], C, d), keep
+
+
 def federated_elm_exact(parts, Xtr, ytr, hidden=(128, 64, 32), C=1e4, seed=42):
     """One-round exact federated ELM. Returns (model, bytes_uploaded)."""
     model = DELM(hidden=hidden, C=C, seed=seed)
@@ -80,8 +130,13 @@ def federated_elm_exact(parts, Xtr, ytr, hidden=(128, 64, 32), C=1e4, seed=42):
     return model, nbytes
 
 
-def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42):
+def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
+                             poison=(), screen=False):
     """Exact federated Deep ELM-AE. Returns (model, bytes_uploaded).
+
+    `poison` holds indices of label-flipping hospitals. Labels enter only the
+    final round (the autoencoder layers are unsupervised), so that is where
+    `screen=True` applies screened_aggregate; model.kept lists who survived.
 
     The random-stack version above is the paper read literally, and it is the
     weaker model (see results/e2_variants_summary.csv). The accurate variant
@@ -122,15 +177,16 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42):
         Zs = [_relu(Z @ v.T) for Z in Zs]
         prev = h
 
-    A = np.zeros((prev, prev))
-    B = np.zeros((prev, model.n_classes))
-    for Z, p in zip(Zs, parts):
-        T = model._targets(ytr[p])
-        Ak, Bk = Z.T @ Z, Z.T @ T
-        A += Ak
-        B += Bk
-        nbytes += Ak.nbytes + Bk.nbytes
-    model.beta = np.linalg.solve(A + np.eye(prev) / C, B)
+    stats = []
+    for i, (Z, p) in enumerate(zip(Zs, parts)):
+        y = 1 - ytr[p] if i in poison else ytr[p]
+        T = model._targets(y)
+        stats.append((Z.T @ Z, Z.T @ T, len(p), np.bincount(y, minlength=2)))
+        nbytes += stats[-1][0].nbytes + stats[-1][1].nbytes
+    if screen:
+        model.beta, model.kept = screened_aggregate(stats, C, prev)
+    else:
+        model.beta, model.kept = aggregate_exact(stats, C, prev), list(range(len(parts)))
     return model, nbytes
 
 
@@ -228,7 +284,18 @@ if __name__ == "__main__":
     print("OK  exact federated Deep ELM-AE == centralised Deep ELM-AE "
           "(layer weights and beta)")
 
+    # 5. Screening keeps exactness when honest, and drops label-flipping nodes.
     parts = partition_iid(len(ytr), 5, seed=0)
+    plain, _ = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+    honest, _ = federated_deep_elm_exact(parts, Xtr, ytr, seed=42, screen=True)
+    assert honest.kept == [0, 1, 2, 3, 4], honest.kept
+    assert np.allclose(honest.beta, plain.beta, atol=1e-10)
+    for bad in ((0,), (0, 1)):
+        m, _ = federated_deep_elm_exact(parts, Xtr, ytr, seed=42, poison=bad, screen=True)
+        assert set(m.kept).isdisjoint(bad), (bad, m.kept)
+    print("OK  screening: honest federation untouched (still exact); "
+          "1 and 2 label-flipping nodes excluded")
+
     m, hist, nb = federated_elm(parts, Xtr, ytr, rounds=5, Xte=Xte, yte=yte)
     fed, nbytes = federated_elm_exact(parts, Xtr, ytr, seed=42)
     print(f"    naive FedAvg over 5 rounds -> {hist[-1]['test_acc']:.2f}% "
