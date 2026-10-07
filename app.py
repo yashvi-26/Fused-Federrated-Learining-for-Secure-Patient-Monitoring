@@ -14,8 +14,8 @@ import pandas as pd
 import streamlit as st
 from sklearn.model_selection import train_test_split
 
-from src.data import (load_ckd, preprocess, partition_iid, partition_dirichlet,
-                      NUMERIC, CATEGORICAL, POSITIVE_LEVEL)
+from src.data import (load_ckd, preprocess_federated, partition_iid,
+                      partition_dirichlet, NUMERIC, CATEGORICAL, POSITIVE_LEVEL)
 from src.rtsdelm import DeepELM_AE, HIDDEN
 from src.fl import federated_elm, federated_deep_elm_exact
 from src.metrics import all_metrics
@@ -24,19 +24,27 @@ from src.attacks import membership_inference_auc, attack_advantage
 
 st.set_page_config(page_title="Fused Federated Learning for IoMT", layout="wide")
 
-HOSPITALS = ["Apollo", "Fortis", "AIIMS", "Manipal", "Narayana"]
+HOSPITALS = ["Hospital A", "Hospital B", "Hospital C", "Hospital D", "Hospital E"]
 
 
 @st.cache_data
 def get_data(seed=42):
+    """Raw records only: scaling happens per hospital, once the split is known."""
     X, y = load_ckd()
     a, b, ytr, yte = train_test_split(X, y, test_size=0.30,
                                       random_state=seed, stratify=y)
-    Xtr, Xte, cols = preprocess(a, b)
-    return Xtr, Xte, ytr.to_numpy(), yte.to_numpy(), cols, a, b
+    return ytr.to_numpy(), yte.to_numpy(), a, b
 
 
-Xtr, Xte, ytr, yte, COLS, RAW_TR, RAW_TE = get_data()
+@st.cache_resource
+def central_model(Xtr, ytr):
+    return DeepELM_AE(seed=42).fit(Xtr, ytr)
+
+
+ytr, yte, RAW_TR, RAW_TE = get_data()
+# Unchecked box = the other level of that feature, not a missing value.
+NEG = {c: next(v for v in RAW_TR[c].dropna().unique() if v != POSITIVE_LEVEL[c])
+       for c in CATEGORICAL}
 
 st.title("Fused Federated Learning for Secure Patient Monitoring")
 st.caption("Reproduction and extension of Almogadwy & Alqarafi, *Scientific Reports* "
@@ -68,6 +76,8 @@ with tab1:
              "Severe skew": 0.1}[skew]
     parts = (partition_iid(len(ytr), n_nodes, seed=0) if alpha is None
              else partition_dirichlet(ytr, n_nodes, alpha, seed=0))
+    # Fill values, mean and std come from per-hospital sums: nothing pooled.
+    Xtr, Xte, _ = preprocess_federated(RAW_TR, RAW_TE, parts)
 
     with c2:
         st.markdown("**What each hospital holds** (raw records never leave the node)")
@@ -79,25 +89,19 @@ with tab1:
         }), hide_index=True, width="stretch")
 
     if go:
-        bar = st.progress(0.0, text="Hospitals training locally...")
-        t0 = time.perf_counter()
         poison = (0,) if attack else ()
-        if method.startswith("Exact"):
-            model, nbytes = federated_deep_elm_exact(parts, Xtr, ytr, seed=42,
-                                                     poison=poison, screen=screen)
-            rounds, hist = len(HIDDEN) + 1, None
-        else:
-            model, hist, nbytes = federated_elm(parts, Xtr, ytr, rounds=20,
-                                                poison=poison,
-                                                Xte=Xte, yte=yte, seed=42)
-            rounds = 20
-        for i in range(rounds):
-            bar.progress((i + 1) / rounds,
-                         text=f"Round {i + 1}/{rounds}: uploading "
-                              f"{'model weights' if hist else 'summed statistics'} only")
-            time.sleep(0.04)
-        secs = time.perf_counter() - t0
-        bar.empty()
+        with st.spinner("Hospitals training locally..."):
+            t0 = time.perf_counter()
+            if method.startswith("Exact"):
+                model, nbytes = federated_deep_elm_exact(parts, Xtr, ytr, seed=42,
+                                                         poison=poison, screen=screen)
+                rounds, hist = len(HIDDEN) + 1, None
+            else:
+                model, hist, nbytes = federated_elm(parts, Xtr, ytr, rounds=20,
+                                                    poison=poison,
+                                                    Xte=Xte, yte=yte, seed=42)
+                rounds = 20
+            secs = time.perf_counter() - t0            # training time only
 
         r = all_metrics(yte, model.predict(Xte))
         m1, m2, m3, m4 = st.columns(4)
@@ -106,6 +110,8 @@ with tab1:
         m2.metric("Sensitivity (CKD caught)", f"{r['sensitivity']:.2f}%")
         m3.metric("Rounds", rounds)
         m4.metric("Uploaded", f"{nbytes / 1024:.0f} KiB", f"{secs:.2f} s")
+        st.caption("Federated preprocessing imputes with the mean, so this differs "
+                   "slightly from slide 10.")
 
         st.markdown("**Confusion matrix, validation set (N=120)** -- "
                     "same layout as Table 3 of the paper")
@@ -122,7 +128,8 @@ with tab1:
                        "each hospital solves a different least-squares problem and "
                        "the mean of the solutions is not the solution of the mean.")
         else:
-            dropped = [HOSPITALS[i] for i in range(n_nodes) if i not in model.kept]
+            kept = getattr(model, "kept", range(n_nodes))
+            dropped = [HOSPITALS[i] for i in range(n_nodes) if i not in kept]
             if dropped:
                 st.error(f"Screening excluded {', '.join(dropped)}: the model the other "
                          "hospitals trained says its labels are systematically "
@@ -158,13 +165,14 @@ with tab2:
                           ["Nothing (plaintext)",
                            "Pairwise additive masking (SecAgg)",
                            "Paillier homomorphic encryption"])
-        key_bits = st.select_slider("Paillier key size", [1024, 2048], 1024)
+        key_bits = (st.select_slider("Paillier key size", [1024, 2048], 1024)
+                    if scheme.startswith("Paillier") else None)
         run = st.button("Aggregate and attack", type="primary")
 
     if run:
         model, _ = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
-        vecs = [np.random.default_rng(i).normal(size=model.beta.shape)
-                for i in range(len(parts))]
+        # Each hospital's real final-round upload, B_k = H'T (32 x 2).
+        vecs = [Bk for _, Bk in model.uploads[-1]]
         truth = sum(vecs)
 
         if scheme.startswith("Nothing"):
@@ -188,7 +196,8 @@ with tab2:
                   "cryptography is lossless" if err < 1e-5 else "")
         c2.metric("Membership-inference AUC", f"{auc:.3f}",
                   f"advantage {attack_advantage(auc):+.3f}")
-        st.info(note)
+        st.info(f"Encrypted: each hospital's final-round upload B_k = H'T "
+                f"({vecs[0].size} values per hospital). {note}")
         st.caption("AUC 0.5 means the attacker cannot tell training patients from "
                    "unseen ones. It is already ~0.5 before any encryption is added, "
                    "so the paper's '45% to under 5%' has no measurable baseline to "
@@ -201,7 +210,7 @@ with tab3:
                 "median of the training cohort.")
     model = st.session_state.get("model")
     if model is None:
-        model = DeepELM_AE(seed=42).fit(Xtr, ytr)
+        model = central_model(Xtr, ytr)
         st.caption("Model: centralised Deep ELM (no federated run yet).")
     elif st.session_state["model_bad"]:
         st.error(f"Model from the last federated run: {st.session_state['model_desc']}. "
@@ -217,11 +226,11 @@ with tab3:
     for j, c in enumerate(CATEGORICAL):
         flag = cols[(len(NUMERIC) + j) % 4].checkbox(
             f"{c} = {POSITIVE_LEVEL[c]}", value=False)
-        vals[c] = POSITIVE_LEVEL[c] if flag else None
+        vals[c] = POSITIVE_LEVEL[c] if flag else NEG[c]
 
     if st.button("Screen patient", type="primary"):
         row = pd.DataFrame([vals])[RAW_TR.columns]
-        _, x, _ = preprocess(RAW_TR, row)
+        _, x, _ = preprocess_federated(RAW_TR, row, parts)
         p = model.predict_proba(x)[0] if hasattr(model, "predict_proba") else None
         pred = int(model.predict(x)[0])
         st.metric("Prediction", "CKD" if pred else "Healthy")

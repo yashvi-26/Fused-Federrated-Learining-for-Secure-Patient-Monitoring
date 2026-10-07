@@ -127,7 +127,7 @@ def test_loads_with_three_tabs(page):
 def test_exact_default_matches_centralised(page):
     p = tab(page, "Federated round")
     train(p)
-    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
     expect(metric(p, "Rounds")).to_have_text("4")
     expect(p.get_by_text("reconstructs the centralised model")).to_be_visible()
     expect(p.get_by_text("Screening ran and excluded nobody")).to_be_visible()
@@ -141,7 +141,7 @@ def test_naive_averaging_shows_chart_and_warning(page):
     expect(p.get_by_text("Weight averaging never recovers")).to_be_visible()
     expect(p.locator('[data-testid="stVegaLiteChart"]')).to_be_visible()
     acc = float(metric(p, "Validation accuracy").inner_text().rstrip("%"))
-    assert acc < 98.33
+    assert acc < 99.17
 
 
 def test_screen_checkbox_disabled_for_naive(page):
@@ -158,14 +158,14 @@ def test_node_slider_updates_table_and_stays_exact(page, n_nodes):
     set_slider(p, "Hospital nodes", 5 - n_nodes, "ArrowLeft")
     assert hospital_rows(p) == n_nodes
     train(p)
-    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
 
 
 def test_attack_is_screened_out(page):
     p = tab(page, "Federated round")
     click(p, "uploads flipped labels")
     train(p)
-    expect(p.get_by_text("Screening excluded Apollo")).to_be_visible()
+    expect(p.get_by_text("Screening excluded Hospital A")).to_be_visible()
 
 
 def test_attack_without_screening_warns(page):
@@ -182,7 +182,7 @@ def test_two_nodes_attack_screen_on_does_not_say_turn_screening_on(page):
     set_slider(p, "Hospital nodes", 3, "ArrowLeft")
     click(p, "uploads flipped labels")
     train(p)
-    expect(p.get_by_text("Screening could not overrule Apollo")).to_be_visible()
+    expect(p.get_by_text("Screening could not overrule Hospital A")).to_be_visible()
     expect(p.get_by_text("Turn screening on")).to_have_count(0)
 
 
@@ -194,7 +194,7 @@ def test_skew_honest_federation_never_loses_hospitals(page, n_nodes, skew_presse
     set_slider(p, "Hospital nodes", 5 - n_nodes, "ArrowLeft")
     set_slider(p, "Data distribution", skew_presses, "ArrowRight")
     train(p)
-    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
     expect(p.get_by_text("Screening excluded")).to_have_count(0)
 
 
@@ -206,7 +206,7 @@ def test_results_message_matches_progress_semantics(page):
     click(p, "Exact sufficient statistics")
     train(p)
     expect(p.locator('[data-testid="stVegaLiteChart"]')).to_have_count(0)
-    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
 
 
 # ----------------------------------------------------------------- privacy
@@ -326,7 +326,7 @@ def test_training_is_deterministic(page):
 def test_double_click_run_does_not_crash(page):
     p = tab(page, "Federated round")
     p.get_by_role("button", name="Run federated training").dblclick()
-    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
     settle(page)
 
 
@@ -355,7 +355,7 @@ def test_full_demo_flow_in_one_session(page):
     train(p1)
     click(p1, "uploads flipped labels")
     train(p1)
-    expect(p1.get_by_text("Screening excluded Apollo")).to_be_visible()
+    expect(p1.get_by_text("Screening excluded Hospital A")).to_be_visible()
     p2 = tab(page, "Privacy")
     click(p2, "Pairwise additive masking")
     p2.get_by_role("button", name="Aggregate and attack").click()
@@ -378,7 +378,7 @@ def test_bedside_names_trained_model(page):
     set_slider(p1, "Hospital nodes", 1, "ArrowLeft")
     train(p1)
     p = tab(page, "Patient screening")
-    expect(p.get_by_text(re.compile("exact sufficient statistics, 4 hospitals.*98.33%"))) \
+    expect(p.get_by_text(re.compile("exact sufficient statistics, 4 hospitals.*99.17%"))) \
         .to_be_visible()
 
 
@@ -391,7 +391,7 @@ def test_bedside_warns_after_poisoned_run(page):
     train(p1)
     p = tab(page, "Patient screening")
     expect(p.get_by_text("Predictions here are unreliable")).to_be_visible()
-    expect(p.get_by_text(re.compile("Apollo poisoned"))).to_be_visible()
+    expect(p.get_by_text(re.compile("Hospital A poisoned"))).to_be_visible()
 
 
 def test_bedside_warning_clears_after_clean_retrain(page):
@@ -406,7 +406,7 @@ def test_bedside_warning_clears_after_clean_retrain(page):
 
 
 def test_cannot_overrule_message_on_skew(page):
-    """3 hospitals, severe skew: Apollo holds all CKD cases, so nobody may judge it."""
+    """3 hospitals, severe skew: Hospital A holds all CKD cases, so nobody may judge it."""
     p = tab(page, "Federated round")
     set_slider(p, "Hospital nodes", 2, "ArrowLeft")
     set_slider(p, "Data distribution", 2, "ArrowRight")
@@ -441,7 +441,7 @@ def test_keyboard_only_training(page):
     p = tab(page, "Federated round")
     p.get_by_role("button", name="Run federated training").focus()
     page.keyboard.press("Enter")
-    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
     settle(page)
 
 
@@ -455,7 +455,7 @@ def test_phone_viewport_full_flow(browser, app_url):
     pg.goto(app_url)
     p = tab(pg, "Federated round")
     train(p)
-    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
     p3 = tab(pg, "Patient screening")
     p3.get_by_role("button", name="Screen patient").click()
     expect(metric(p3, "Prediction")).to_be_visible()
@@ -483,7 +483,7 @@ def test_concurrent_users_get_independent_results(browser, app_url, page):
     pb.get_by_role("button", name="Run federated training").click()
     expect(metric(pa, "Rounds")).to_have_text("4")
     expect(metric(pb, "Rounds")).to_have_text("20")
-    expect(metric(pa, "Validation accuracy")).to_have_text("98.33%")
+    expect(metric(pa, "Validation accuracy")).to_have_text("99.17%")
     settle(page)
     settle(other)
     other.context.close()
