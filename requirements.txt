@@ -7,3 +7,5 @@ seaborn>=0.13
 streamlit>=1.30
 phe>=1.5          # Paillier: additively homomorphic, the right primitive for FedAvg
 python-pptx>=0.6  # deck generation
+pytest>=8
+playwright>=1.40    # end-to-end tests of the demo: playwright install chromium
