@@ -104,7 +104,7 @@ def fig_cv_confidence():
                label="paper validation " + str(PAPER_VAL) + "%")
     for i, r in df.iterrows():
         ax.annotate(format(r["mean"], ".2f") + " +/- "
-                    + format(r["ci95_hi"] - r["mean"], ".2f"),
+                    + format(r["ci95_hi"] - r["mean"], ".2f") + " (CI)",
                     (i, r["mean"]), textcoords="offset points",
                     xytext=(8, -3), fontsize=7)
     ax.set_xticks(range(len(df)))
@@ -182,7 +182,8 @@ def fig_mia_auc():
               label="Test accuracy")
     ax2b.set_ylabel("Test accuracy (%)", color="#f08a5d")
     ax2b.grid(False)
-    ax2.set_title("Privacy mechanism vs utility", fontsize=9)
+    ax2.set_title("Gaussian noise on the released model\n(not formal DP: no epsilon)",
+                  fontsize=9)
     h1, l1 = ax2.get_legend_handles_labels()
     h2, l2 = ax2b.get_legend_handles_labels()
     ax2.legend(h1 + h2, l1 + l2, fontsize=7, loc="center left")
@@ -229,15 +230,17 @@ def fig_crypto_overhead():
                    + "\n" + df.key_bits.astype(str) + "-bit")
     x = range(len(df))
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(8, 3.4))
-    ax.bar(x, df.paillier_overhead_pct, color=OURS, label="Paillier HE (measured)")
-    ax.bar(x, df.masking_overhead_pct, color="#6a9a3c", label="Additive masking")
-    ax.axhline(15, ls="--", color="crimson", lw=1.2, label="paper claim: +15%")
+    ax.bar(x, df.time_ratio, color=OURS, label="Paillier HE (measured)")
+    for i, v in enumerate(df.time_ratio):
+        ax.text(i, v * 1.3, format(v, ",.0f") + "x", ha="center", fontsize=7)
+    ax.axhline(1.15, ls="--", color="crimson", lw=1.2, label="paper claim: +15% = 1.15x")
     ax.set_yscale("log")
+    ax.set_ylim(top=df.time_ratio.max() * 8)
     ax.set_xticks(list(x))
     ax.set_xticklabels(df.label, fontsize=6.5)
-    ax.set_ylabel("Overhead vs plaintext (%)")
-    ax.set_title("Aggregation time overhead", fontsize=9)
-    ax.legend(fontsize=6.5)
+    ax.set_ylabel("Paillier time / plaintext time")
+    ax.set_title("Aggregation time ratio", fontsize=9)
+    ax.legend(fontsize=6.5, loc="lower right")
 
     ax2.bar(x, df.bandwidth_inflation_x, color=OURS)
     for i, v in enumerate(df.bandwidth_inflation_x):
@@ -318,9 +321,37 @@ def fig_screening():
     _save(fig, "fig_screening")
 
 
+def fig_reconstruction():
+    """What a curious server rebuilds from uploads: one hospital vs the sum."""
+    df = pd.read_csv(RESULTS / "e13_reconstruction.csv")
+    groups = [("IID", "one hospital, A_k and B_k"), ("IID", "one hospital, A_k only"),
+              ("Dirichlet 0.1", "one hospital, A_k and B_k"),
+              ("Dirichlet 0.1", "one hospital, A_k only")]
+    labels = [sp + "\n" + c.replace("one hospital, ", "") for sp, c in groups]
+    fig, ax = plt.subplots(figsize=(6.4, 3.4))
+    for i, (sp, c) in enumerate(groups):
+        g = df[(df.split == sp) & (df.case == c)]
+        ax.scatter([i] * len(g), g.pct_recovered, color=OURS, zorder=3)
+        ax.bar(i, g.pct_recovered.mean(), 0.6, color=OURS, alpha=0.35)
+    tot = df[df.hospital == -1].iloc[0]
+    ax.bar(len(groups), tot.pct_recovered, 0.6, color="crimson", alpha=0.6)
+    ax.scatter([len(groups)], [tot.pct_recovered], color="crimson", zorder=3)
+    ax.text(len(groups), tot.pct_recovered + 3,
+            format(tot.pct_recovered, ".0f") + "%", ha="center", fontsize=7)
+    ax.set_xticks(range(len(groups) + 1))
+    ax.set_xticklabels(labels + ["sum of all " + str(tot.n_records) +
+                                 "\n(what SecAgg shows)"], fontsize=6.5)
+    ax.set_ylim(0, 110)
+    ax.set_ylabel("Records rebuilt within 0.01 (%)")
+    ax.set_title("Server rebuilding patient records from first-layer uploads\n"
+                 "dots = individual hospitals, best of 3 restarts", fontsize=9)
+    _save(fig, "fig_reconstruction")
+
+
 ALL = [fig2_accuracy_comparison, fig3_train_vs_validation, fig_cv_confidence,
        fig_federated_scaling, fig_mia_auc, fig_noniid, fig_poisoning,
-       fig_crypto_overhead, fig_sequential, fig_preprocessing, fig_screening]
+       fig_crypto_overhead, fig_sequential, fig_preprocessing, fig_screening,
+       fig_reconstruction]
 
 if __name__ == "__main__":
     for f in ALL:
