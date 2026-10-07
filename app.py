@@ -129,9 +129,9 @@ with tab1:
                          "backwards. The rest were summed exactly.")
             elif attack and screen:
                 st.warning(f"Screening could not overrule {HOSPITALS[0]}: with fewer "
-                           "than three hospitals, or when it reports more of a class "
-                           "than all the others combined, nobody holds enough evidence "
-                           "to outvote it, so its flipped labels went into the sum.")
+                           "than three hospitals, or when it holds nearly all of one "
+                           "class, nobody holds enough evidence to outvote it, so its "
+                           "flipped labels went into the sum.")
             elif attack:
                 st.warning("The flipped labels went straight into the sum -- exact "
                            "aggregation inherits the attack exactly. Turn screening on.")
@@ -141,6 +141,11 @@ with tab1:
                            "-- federation costs zero accuracy here, at any node count."
                            + (" Screening ran and excluded nobody." if screen else ""))
         st.session_state["model"] = model
+        st.session_state["model_desc"] = (
+            f"{method.split(' (')[0].lower()}, {n_nodes} hospitals, {skew.lower()}"
+            + (f", {HOSPITALS[0]} poisoned" if attack else "")
+            + f" -- {r['accuracy']:.2f}% validation accuracy")
+        st.session_state["model_bad"] = r["accuracy"] < 90
 
 # ------------------------------------------------------------------ privacy
 with tab2:
@@ -197,6 +202,13 @@ with tab3:
     model = st.session_state.get("model")
     if model is None:
         model = DeepELM_AE(seed=42).fit(Xtr, ytr)
+        st.caption("Model: centralised Deep ELM (no federated run yet).")
+    elif st.session_state["model_bad"]:
+        st.error(f"Model from the last federated run: {st.session_state['model_desc']}. "
+                 "Predictions here are unreliable -- retrain with exact aggregation "
+                 "and screening on.")
+    else:
+        st.caption(f"Model from the last federated run: {st.session_state['model_desc']}.")
 
     defaults = RAW_TR.median(numeric_only=True)
     vals, cols = {}, st.columns(4)
