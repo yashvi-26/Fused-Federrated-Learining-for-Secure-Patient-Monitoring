@@ -112,12 +112,85 @@ exists specifically because naive Paillier FL is orders of magnitude too slow.
 
 ### "Is your method robust to a malicious hospital?"
 
-No, and we say so. A poisoned hospital's sufficient statistics enter the sum
-directly, so exact aggregation inherits the attack exactly. We tested four robust
-aggregators on the weight-averaging path: one malicious node out of five costs
-FedAvg six points, and at two out of five every aggregator collapses -- expected,
-since trimmed mean and Krum have a breakdown point below n/2. Robust aggregation of
-sufficient statistics is the clearest next piece of work. *(fig_poisoning)*
+Plain exact aggregation is not -- a poisoned hospital's statistics enter the sum
+directly. That is why we added screening. For each hospital the server solves the
+model from everyone else and checks whether it agrees with that hospital's labels;
+negative agreement means its labels are backwards, so it is dropped. With two
+poisoned hospitals of five, accuracy goes from 68.8% to 96.0%, where median, trimmed
+mean and Krum were all at 65.8% or below. With no attacker it never fired in 15 runs,
+so the exact result is kept. *(fig_screening)*
+
+### "When does screening fail?"
+
+When the poisoned hospitals hold most of a class. Then they are the consensus, and
+screening removes the honest side instead -- under extreme skew it can make things
+worse. Every robust aggregator assumes an honest majority; ours needs it per class.
+We show those cells in the figure rather than hiding them.
+
+### "Why is the threshold zero? Did you tune it?"
+
+No tuning. agree_k is the average of prediction times label over that hospital's
+patients, under the others' model. Zero is what a model that knows nothing about
+the hospital would score; negative is worse than a coin flip. With plus/minus-one
+targets, flipping every label simply negates B_k, so the sign is exactly the thing
+an attack changes.
+
+### "Doesn't screening defeat the encryption?"
+
+Yes, and we say so on the future-work slide. Screening needs each hospital's A_k and
+B_k; secure aggregation exists to hide exactly those. Today you choose one or the
+other per deployment. Doing both -- screening inside a trusted enclave, or with
+zero-knowledge proofs -- is the open problem, and published work on
+Byzantine-resilient secure aggregation (So, Güler & Avestimehr, IEEE JSAC 2021)
+tackles the same tension.
+
+### "Is summing H'H and H'T your invention?"
+
+No, and we cite it on the literature slide: ELM* (Xin et al., 2014) sums them in
+MapReduce to scale ELM in a data centre. What is ours is carrying it into an
+untrusted federation -- through the autoencoder layers and the preprocessing, against
+poisoning with screening, next to secure aggregation -- and showing it beats the
+paper's own weight averaging by 16.7 points.
+
+### "You say four rounds instead of twenty. Is it cheaper?"
+
+In rounds, yes. In bytes, no: 1.4 MiB total for five hospitals against 51 KiB for
+twenty rounds of FedAvg, because each autoencoder layer uploads a matrix rather than
+a vector. The slide states that trade-off. 1.4 MiB is still small for a hospital link,
+and fewer rounds means fewer chances for a flaky connection to stall training.
+
+### "Your preprocessing result is 99.17%. Why is the headline 98.33%?"
+
+Federated preprocessing has to impute with the mean, because a median is not a sum.
+That changes the pipeline, so the 0.83-point difference is mean vs median, not
+federation. We keep the pooled pipeline for the headline so it stays comparable with
+the paper, and claim only that federating preprocessing costs nothing.
+
+### "What real-world problem does this solve?"
+
+Hospitals that may not share patient records -- under India's DPDP Act 2023, HIPAA or
+GDPR -- can still train one CKD screening model together and get exactly the model
+pooling would give. Each hospital's part is a few small matrices, computed in
+milliseconds on an ordinary CPU, so a district hospital can take part. And a site
+whose labels are coded backwards, which happens in data integration as well as in
+attacks, is caught automatically. CKD matters because it is common and silent: over
+800 million people, and most do not know they have it.
+
+### "What was the hardest problem you hit?"
+
+Two, both on the Work Done slide. The autoencoder layers looked impossible to
+federate, because pretraining a layer needs data -- until we saw each layer is itself
+a ridge solve, so the same two sums carry it. And we found our own preprocessing was
+quietly fitting on pooled data, which contradicts the whole premise; fixing it gave
+Improvement 6.
+
+### "Explain the algorithm in thirty seconds."
+
+Round zero: hospitals upload column sums, the server returns mean and standard
+deviation. Rounds one to three: for each autoencoder layer, hospitals upload H'H and
+H'Z, the server solves and broadcasts the layer. Round four: hospitals upload H'H and
+H'T, the server screens out anyone the others contradict, sums the rest and solves
+once. If nobody is screened out, the result equals centralised training exactly.
 
 ### "Why not use PyTorch / Flower / TensorFlow Federated?"
 
@@ -158,10 +231,11 @@ external cohort and a regulatory pathway, both on the Future Work slide.
 
 ### "What would you do next, with another month?"
 
-Three things, in order: robust aggregation of sufficient statistics, which is the
-real gap in our own method; a formal differential privacy analysis with a derived
-sensitivity bound so we can state an epsilon instead of just adding noise; and an
-external validation cohort, because every conclusion here rests on 400 records.
+Three things, in order: make screening work alongside secure aggregation, which is
+the real gap in our own method; a formal differential privacy analysis with a
+derived sensitivity bound so we can state an epsilon instead of just adding noise;
+and an external validation cohort, because every conclusion here rests on 400
+records.
 
 ---
 
@@ -171,7 +245,12 @@ Conceding a real limitation fast is worth more marks than defending it.
 
 * Our 98.33% is one seed on one split; the cross-validation figure is the honest
   summary, not the headline.
-* Exact aggregation is not Byzantine-robust. Stated in the findings, not hidden.
+* Plain exact aggregation is not Byzantine-robust; screening fixes it only while
+  honest hospitals hold the majority of each class, and not together with secure
+  aggregation.
+* Summing H'H and H'T is known (ELM*, 2014). Our contribution is the federated,
+  adversarial setting around it.
+* Exact Deep ELM-AE uses fewer rounds but more bytes than FedAvg.
 * We report no epsilon, so our noise experiment is a DP-style mechanism and not a
   differential privacy guarantee.
 * We could not verify the paper's dataset identity from the paper itself -- we

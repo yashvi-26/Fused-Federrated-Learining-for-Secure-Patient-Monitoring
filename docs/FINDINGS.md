@@ -283,10 +283,9 @@ expected, since Krum and trimmed mean have a published breakdown point of f < n/
 and are degenerate near it. Krum is poor even with no attacker because it selects a
 single client's model and so trains on one fifth of the data.
 
-The honest limitation of our own method: exact aggregation is **not** robust. A
-poisoned client's sufficient statistics enter the sum directly and corrupt the exact
-solution exactly. There is a real tension between exactness and robustness here;
-robust aggregation of sufficient statistics is the clearest next piece of work.
+Plain exact aggregation is **not** robust either: a poisoned client's sufficient
+statistics enter the sum directly and corrupt the exact solution exactly.
+Improvement 5 addresses this without giving up exactness.
 
 ## Improvement 4 - making "Real-Time Sequential" true
 
@@ -308,6 +307,108 @@ identical to batch training, because the update is exact rather than approximate
 sub-millisecond per-patient update is what the paper's own acronym implies and its
 specified method does not provide.
 
+## Improvement 5 - screening: robust without giving up exactness
+
+The paper says the server rules out "any institution's results that are unexpected
+or negative", and never says how. The standard robust aggregators (median, trimmed
+mean, Krum) operate on weights, throw exactness away, and in Improvement 3 all of
+them collapse at two malicious hospitals out of five.
+
+`screened_aggregate` in `src/fl.py` works on the sufficient statistics instead. For
+each hospital k the server solves the model from everyone *else*,
+
+    beta_-k = (A - A_k + I/C)^-1 (B - B_k)
+    agree_k = trace(beta_-k' B_k) / n_k
+
+`agree_k` is the average, over hospital k's own patients, of the inner product
+between the others' prediction and k's label. It is computable from the statistics
+already uploaded -- no extra round, no raw data. Negative means the rest of the
+federation says k's labels are systematically backwards. The most negative hospital
+is dropped and the scores recomputed until none is negative. There is no tuned
+threshold: zero is "worse than a coin flip on this hospital". With ±1 targets a
+label flip negates `B_k`, which is why the sign is the right test.
+
+One guard decides *who may be judged*. Each hospital also uploads its per-class
+record counts, and the others only judge hospital k if they hold at least a tenth as
+many records of every class k holds. Without it, under label skew a hospital holding
+nearly all the CKD cases is "contradicted" by peers who have barely seen CKD, and is
+dropped although honest -- with 3 hospitals at Dirichlet 0.1 and no attacker at all,
+that took accuracy from 98.33% to 38.33%. The 0.1 is the one tuned constant: over
+160 splits (3-5 hospitals, IID to Dirichlet 0.1, 0-2 attackers) it is the smallest
+ratio with no honest hospital dropped when nobody attacks.
+
+Measured with the Deep ELM-AE pipeline, label-flip attack, 5 seeds per cell
+(`results/e12_screening.csv`):
+
+| Split | Malicious of 5 | Exact, no screening | **Exact + screening** | Honest excluded / malicious kept (total over 5 runs) |
+|---|---|---|---|---|
+| IID | 0 | 98.33 | **98.33** | 0 / 0 |
+| IID | 1 | 91.17 | **96.50** | 0 / 0 |
+| IID | 2 | 68.83 | **96.00** | 0 / 0 |
+| Dirichlet 0.5 | 0 | 98.33 | **98.33** | 0 / 0 |
+| Dirichlet 0.5 | 1 | 78.00 | **95.67** | 0 / 0 |
+| Dirichlet 0.5 | 2 | 62.50 | 48.67 | 7 / 6 |
+| Dirichlet 0.1 | 0 | 98.33 | **98.33** | 0 / 0 |
+| Dirichlet 0.1 | 1 | 78.67 | **92.67** | 0 / 0 |
+| Dirichlet 0.1 | 2 | 46.50 | 61.00 | 4 / 5 |
+
+What holds: **no false alarms in 15 of 15 honest runs**, so screening never costs
+the exact result when nobody attacks, and with one attacker it recovers 92-97% at
+every split, including extreme skew. With two poisoned hospitals out of five on an
+even split, 68.83% becomes 96.00% -- where every weight-based defence in Improvement 3
+was at 65.83% or below.
+
+What does not, stated plainly: under extreme label skew, or when the poisoned
+hospitals hold a large share of one class, they *are* the consensus. Screening then
+removes the honest side and can make things worse (one Dirichlet 0.1 run with two
+attackers fell to 3.33%). This is the honest-majority assumption every robust aggregator makes; here
+it is per class, and skew breaks it sooner.
+
+Two further limits. Screening needs each hospital's `A_k, B_k` in the clear, and
+secure aggregation hides exactly those -- running both at once is open work (the
+same tension Byzantine-resilient secure aggregation, e.g. So, Güler & Avestimehr,
+*IEEE JSAC* 2021, addresses). And an adaptive attacker who flips just under half of
+their labels keeps `agree_k` positive; we tested whole-site flips only.
+
+Real-world reading: a site whose outcome column is coded the opposite way round is
+an everyday data-integration bug, not only an attack, and it is exactly what this
+catches.
+
+## Improvement 6 - preprocessing that never pools data
+
+Every other experiment fits imputation and scaling statistics on the pooled
+training set (`preprocess()` in `src/data.py`) -- which a real federation does not
+have. The paper says each node preprocesses on its own. Read literally, that puts
+every hospital in a different feature space.
+
+The fix is the same idea again. Every statistic preprocessing needs -- observed
+count, sum and sum of squares per numeric column, positive count per binary column
+-- is a sum, so hospitals upload those and the server combines them exactly
+(`preprocess_federated`, asserted equal to a pooled fit in `src/data.py`). A median
+is not a sum, so imputation uses the mean. Deep ELM-AE, 5 nodes, 5 seeds
+(`results/e11_preprocessing.csv`):
+
+| Split | Pooled fit (median impute) | **Federated sums (mean impute)** | Each hospital alone |
+|---|---|---|---|
+| IID | 98.33 | **99.17** | 97.53 ± 0.36 |
+| Dirichlet 0.5 | 98.33 | **99.17** | 88.53 ± 4.05 |
+| Dirichlet 0.1 | 98.33 | **99.17** | 83.83 ± 4.32 |
+
+Per-hospital preprocessing loses 14.5 points under severe skew. Federated
+preprocessing costs nothing; the 0.83-point gain over the pooled column is the mean
+vs median imputation, not federation, and we do not claim it as an improvement.
+The headline 98.33% elsewhere keeps the pooled pipeline so it stays comparable with
+the paper.
+
+## Prior art we build on
+
+Summing `H'H` and `H'T` across machines is not new: ELM* (Xin et al., *World Wide
+Web* 17, 2014) does it in MapReduce to scale ELM in a data centre. That setting is
+trusted -- no privacy, no adversary, a single hidden layer. What this project adds
+is carrying the idea into an untrusted federation: through autoencoder layers and
+preprocessing, against poisoning, alongside secure aggregation, and measured against
+the paper's weight averaging.
+
 ---
 
 ## Summary
@@ -320,6 +421,8 @@ specified method does not provide.
 | +15% encryption overhead | Paillier costs 32-64x bandwidth and seconds per round, not +15% |
 | Robust to heterogeneity and poisoning | Untested in the paper. FedAvg loses 12 points under label skew; 2/5 poisoned nodes break every aggregator |
 | Federated and accurate | Achievable, but not by weight averaging: exact sufficient-statistic aggregation gives **98.33%**, invariant to partition, in 4 rounds |
+| Unexpected institutions are "ruled out" | Never specified. Our leave-one-out screening: 68.83% -> 96.00% with 2 of 5 poisoned, no false alarms -- while honest hospitals hold the majority |
+| Each node preprocesses independently | Costs 14.5 points under skew. Summed statistics make preprocessing exact and free |
 
 ### What holds up
 
@@ -331,6 +434,17 @@ federation possible, and settles for averaging. The direction is right; the algo
 is not the best one available for it.
 
 ### Reproducibility note
+
+Editorial errors that a reader trying to reproduce the paper runs into:
+
+* The methodology section contains two literal `[citation]` placeholders (the
+  homomorphic-encryption and SMPC sentences).
+* The miss-rate and accuracy equations are explained in terms of "Parkinson's
+  disease" -- text carried over from another paper.
+* The prose describing Table 3 says 76 negative and 44 positive records, and "44
+  records ... of which 71 are accurately anticipated"; the table itself has 44
+  negative and 76 positive. The table is self-consistent; the prose is not.
+* Precision is 96.81% in Table 5 and 96.80% in the text.
 
 The paper's Author Contributions section credits "Bassam Almogadwy, Abdul Rehman",
 and assigns sole draft preparation to Abdul Rehman. Abdul Rehman is not a listed

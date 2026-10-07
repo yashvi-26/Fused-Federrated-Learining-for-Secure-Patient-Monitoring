@@ -22,10 +22,11 @@ Full write-up with every number and its source: **[`docs/FINDINGS.md`](docs/FIND
 ```bash
 pip install -r requirements.txt
 
-python -m src.experiments --all   # 10 experiments, ~6 min -> results/*.csv
-python -m src.figures             # 9 figures -> results/*.png
+python -m src.experiments --all   # 12 experiments, ~6 min -> results/*.csv
+python -m src.figures             # 11 figures -> results/*.png
 python ppt/build_ppt.py           # ppt/Minor_Project.pptx, built from those CSVs
 streamlit run app.py              # live demo
+pytest tests/                     # 33 browser tests against the demo (playwright install chromium)
 ```
 
 The UCI Chronic Kidney Disease dataset (400 records) downloads automatically on
@@ -36,10 +37,10 @@ first run.
 Every module self-checks with asserts and prints what it verified:
 
 ```bash
-python -m src.data      # 400 rows, 250 ckd / 150 notckd, partitioners
+python -m src.data      # 400 rows, 250 ckd / 150 notckd, federated preprocessing == pooled
 python -m src.metrics   # reproduces the paper's Table 2 and Table 3 arithmetic
 python -m src.rtsdelm   # pseudoinverse solve, OS-ELM == batch (6e-14)
-python -m src.fl        # exact federated == centralised (1e-8), robust aggregators
+python -m src.fl        # exact federated == centralised (1e-8), screening, robust aggregators
 python -m src.crypto    # masking (5e-13) and Paillier (9e-07) reconstruct the sum
 python -m src.attacks   # membership inference, poisoning
 ```
@@ -48,17 +49,17 @@ python -m src.attacks   # membership inference, poisoning
 
 | Path | What it does |
 |---|---|
-| `src/data.py` | UCI CKD download, ARFF repair, imputation, scaling, IID and Dirichlet partitioners |
+| `src/data.py` | UCI CKD download, ARFF repair, pooled and federated preprocessing, IID and Dirichlet partitioners |
 | `src/rtsdelm.py` | ELM, Deep ELM via autoencoders, OS-ELM, and the Adam-MLP reading of the paper |
-| `src/fl.py` | Exact sufficient-statistic aggregation, FedAvg, FedProx, median, trimmed mean, Krum |
+| `src/fl.py` | Exact sufficient-statistic aggregation, leave-one-out screening, FedAvg, FedProx, median, trimmed mean, Krum |
 | `src/crypto.py` | Pairwise additive masking (SecAgg) and Paillier homomorphic aggregation, instrumented |
 | `src/attacks.py` | Loss-threshold membership inference, label-flip poisoning, Gaussian perturbation |
 | `src/metrics.py` | Accuracy, miss rate, sensitivity, specificity, precision, F1, confusion matrix |
-| `src/experiments.py` | Runs E1–E10, writes `results/*.csv` |
-| `src/figures.py` | All 9 figures, read from the CSVs |
-| `app.py` | Streamlit demo: 5 hospital nodes, aggregation and skew controls, encryption, patient screening |
-| `ppt/build_ppt.py` | Generates the 13-slide deck, numbers read from the CSVs at build time |
-| `docs/FINDINGS.md` | The six findings and four improvements, each traced to a file |
+| `src/experiments.py` | Runs E2–E12, writes `results/*.csv` |
+| `src/figures.py` | All 11 figures, read from the CSVs |
+| `app.py` | Streamlit demo: 5 hospital nodes, aggregation and skew controls, a poisoned hospital and screening, encryption, patient screening |
+| `ppt/build_ppt.py` | Generates the deck (14 slides + 2 backup) with speaker notes, numbers read from the CSVs at build time |
+| `docs/FINDINGS.md` | The six findings and six improvements, each traced to a file |
 | `docs/QA_PREP.md` | Anticipated panel questions with answers |
 
 ## Results summary
@@ -96,6 +97,25 @@ Weight averaging degrades as nodes are added; exact aggregation is flat by
 construction. Under severe non-IID label skew (Dirichlet α=0.1) FedAvg falls to
 72.67% ± 9.21 while exact aggregation has **zero variance across partitions**.
 
+### Robust and federated end to end
+
+**Screening.** Before summing, the server solves the model from every hospital but
+one and checks whether it agrees with that hospital's labels; negative agreement
+means the labels are backwards, and the hospital is dropped. Label-flip attack,
+5 seeds:
+
+| Split | Malicious of 5 | Exact | Exact + screening |
+|---|---|---|---|
+| IID | 2 | 68.83 | **96.00** |
+| Dirichlet 0.5 | 1 | 78.00 | **95.67** |
+| any | 0 | 98.33 | **98.33** (no false alarms in 15 runs) |
+
+It fails when poisoned hospitals hold most of a class -- see FINDINGS, Improvement 5.
+
+**Preprocessing.** Means, variances and counts are sums too, so imputation and
+scaling federate exactly. Scaling each hospital alone, as the paper says, falls to
+83.83% under severe skew; summed statistics give 99.17% at every split.
+
 ### Claims we could not support
 
 | Paper's claim | Measured |
@@ -110,8 +130,11 @@ construction. Under severe non-IID label skew (Dirichlet α=0.1) FedAvg falls to
 
 * 400 records from a single public cohort. No external validation. Nothing here
   supports clinical deployment.
-* Exact aggregation is **not** Byzantine-robust — a poisoned client's statistics
-  enter the sum directly. Robust aggregation of sufficient statistics is open work.
+* Screening assumes honest hospitals hold the majority of each class, and it needs
+  per-hospital statistics that secure aggregation hides. Doing both at once is open
+  work.
+* Summing `H'H` and `H'T` across machines is known (ELM*, Xin et al. 2014); the
+  contribution here is the federated, adversarial setting around it.
 * The noise experiments are a DP-style *mechanism*, not a DP *guarantee*: we report
   no ε, because calibrating one needs a sensitivity bound we have not derived.
 * The federated setting is simulated in-process. No network, no real edge hardware.
