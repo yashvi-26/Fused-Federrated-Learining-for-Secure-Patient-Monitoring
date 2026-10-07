@@ -26,7 +26,7 @@ python -m src.experiments --all   # 12 experiments, ~6 min -> results/*.csv
 python -m src.figures             # 11 figures -> results/*.png
 python ppt/build_ppt.py           # ppt/Minor_Project.pptx, built from those CSVs
 streamlit run app.py              # live demo
-pytest tests/                     # 33 browser tests against the demo (playwright install chromium)
+pytest tests/                     # 44 browser tests against the demo (playwright install chromium)
 ```
 
 The UCI Chronic Kidney Disease dataset (400 records) downloads automatically on

@@ -364,3 +364,126 @@ def test_full_demo_flow_in_one_session(page):
     p3 = tab(page, "Patient screening")
     p3.get_by_role("button", name="Screen patient").click()
     expect(metric(p3, "Prediction")).to_be_visible()
+
+
+# ------------------------------------------------- round 3: state and devices
+
+def test_bedside_names_default_model(page):
+    p = tab(page, "Patient screening")
+    expect(p.get_by_text("centralised Deep ELM (no federated run yet)")).to_be_visible()
+
+
+def test_bedside_names_trained_model(page):
+    p1 = tab(page, "Federated round")
+    set_slider(p1, "Hospital nodes", 1, "ArrowLeft")
+    train(p1)
+    p = tab(page, "Patient screening")
+    expect(p.get_by_text(re.compile("exact sufficient statistics, 4 hospitals.*98.33%"))) \
+        .to_be_visible()
+
+
+def test_bedside_warns_after_poisoned_run(page):
+    """Regression: a poisoned global model reached the bedside with no warning."""
+    p1 = tab(page, "Federated round")
+    set_slider(p1, "Hospital nodes", 3, "ArrowLeft")
+    click(p1, "uploads flipped labels")
+    click(p1, "Screen uploads before summing")
+    train(p1)
+    p = tab(page, "Patient screening")
+    expect(p.get_by_text("Predictions here are unreliable")).to_be_visible()
+    expect(p.get_by_text(re.compile("Apollo poisoned"))).to_be_visible()
+
+
+def test_bedside_warning_clears_after_clean_retrain(page):
+    p1 = tab(page, "Federated round")
+    click(p1, "uploads flipped labels")
+    click(p1, "Screen uploads before summing")
+    train(p1)
+    click(p1, "uploads flipped labels")
+    train(p1)
+    p = tab(page, "Patient screening")
+    expect(p.get_by_text("Predictions here are unreliable")).to_have_count(0)
+
+
+def test_cannot_overrule_message_on_skew(page):
+    """3 hospitals, severe skew: Apollo holds all CKD cases, so nobody may judge it."""
+    p = tab(page, "Federated round")
+    set_slider(p, "Hospital nodes", 2, "ArrowLeft")
+    set_slider(p, "Data distribution", 2, "ArrowRight")
+    click(p, "uploads flipped labels")
+    train(p)
+    expect(p.get_by_text("holds nearly all of one class")).to_be_visible()
+
+
+def test_reload_resets_session(page):
+    p1 = tab(page, "Federated round")
+    click(p1, "uploads flipped labels")
+    click(p1, "Screen uploads before summing")
+    train(p1)
+    page.reload()
+    expect(page.get_by_role("heading", name=re.compile("Fused Federated"))).to_be_visible()
+    p = tab(page, "Patient screening")
+    expect(p.get_by_text("no federated run yet")).to_be_visible()
+
+
+def test_changing_settings_mid_training_does_not_crash(page):
+    p = tab(page, "Federated round")
+    click(p, "Naive weight averaging")
+    p.get_by_role("button", name="Run federated training").click()
+    page.wait_for_timeout(200)
+    set_slider(p, "Hospital nodes", 2, "ArrowLeft")
+    assert hospital_rows(p) == 3
+    train(p)
+    expect(metric(p, "Rounds")).to_have_text("20")
+
+
+def test_keyboard_only_training(page):
+    p = tab(page, "Federated round")
+    p.get_by_role("button", name="Run federated training").focus()
+    page.keyboard.press("Enter")
+    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    settle(page)
+
+
+def test_phone_viewport_full_flow(browser, app_url):
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
+                              has_touch=True)
+    pg = ctx.new_page()
+    pg.set_default_timeout(TIMEOUT)
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto(app_url)
+    p = tab(pg, "Federated round")
+    train(p)
+    expect(metric(p, "Validation accuracy")).to_have_text("98.33%")
+    p3 = tab(pg, "Patient screening")
+    p3.get_by_role("button", name="Screen patient").click()
+    expect(metric(p3, "Prediction")).to_be_visible()
+    assert pg.locator('[data-testid="stException"]').count() == 0
+    assert not errors, errors
+    ctx.close()
+
+
+def test_results_never_show_for_settings_they_were_not_run_with(page):
+    """Old metrics must not stay on screen after the inputs change."""
+    p = tab(page, "Federated round")
+    train(p)
+    set_slider(p, "Hospital nodes", 3, "ArrowLeft")
+    expect(metric(p, "Validation accuracy")).to_have_count(0)
+
+
+def test_concurrent_users_get_independent_results(browser, app_url, page):
+    """Two sessions train at once with different settings; the shared cache must not mix them."""
+    other = browser.new_context(viewport={"width": 1600, "height": 1200}).new_page()
+    other.set_default_timeout(TIMEOUT)
+    other.goto(app_url)
+    pa, pb = tab(page, "Federated round"), tab(other, "Federated round")
+    click(pb, "Naive weight averaging")
+    pa.get_by_role("button", name="Run federated training").click()
+    pb.get_by_role("button", name="Run federated training").click()
+    expect(metric(pa, "Rounds")).to_have_text("4")
+    expect(metric(pb, "Rounds")).to_have_text("20")
+    expect(metric(pa, "Validation accuracy")).to_have_text("98.33%")
+    settle(page)
+    settle(other)
+    other.context.close()
