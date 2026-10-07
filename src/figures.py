@@ -271,9 +271,56 @@ def fig_sequential():
     _save(fig, "fig_sequential")
 
 
+def fig_preprocessing():
+    """Who computes the scaling statistics? Pooled vs federated vs per-hospital."""
+    df = pd.read_csv(RESULTS / "e11_preprocessing.csv")
+    x = range(len(df))
+    bars = [("pooled_median", "Pooled fit (not available\nto a real federation)", THEIRS),
+            ("federated_exact", "Federated sums (ours)", OURS),
+            ("local_only", "Each hospital alone\n(paper, read literally)", "crimson")]
+    fig, ax = plt.subplots(figsize=(6.4, 3.4))
+    for j, (col, label, color) in enumerate(bars):
+        xs = [i + (j - 1) * 0.27 for i in x]
+        ax.bar(xs, df[col + "_acc_mean"], 0.27, yerr=df[col + "_acc_std"],
+               capsize=3, color=color, label=label)
+        for xi, v, sd in zip(xs, df[col + "_acc_mean"], df[col + "_acc_std"]):
+            ax.text(xi, v + sd + 0.6, format(v, ".1f"), ha="center", fontsize=6.5)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(df.split)
+    ax.set_ylim(70, 104)
+    ax.set_ylabel("Test accuracy (%)")
+    ax.set_title("Preprocessing statistics, 5 seeds per split\n"
+                 "per-hospital scaling breaks under skew; summed statistics do not",
+                 fontsize=9)
+    ax.legend(fontsize=6.5, loc="lower left")
+    _save(fig, "fig_preprocessing")
+
+
+def fig_screening():
+    """Screened exact aggregation vs plain exact under label flipping."""
+    df = pd.read_csv(RESULTS / "e12_screening.csv")
+    fig, axes = plt.subplots(1, 3, figsize=(8.4, 3.2), sharey=True)
+    for ax, (split, g) in zip(axes, df.groupby("split", sort=False)):
+        x = g.n_malicious.to_numpy()
+        ax.bar(x - 0.2, g.exact_acc, 0.4, color=THEIRS, label="Exact, no screening")
+        ax.bar(x + 0.2, g.screened_acc, 0.4, color=OURS, label="Exact + screening (ours)")
+        for xi, a, b in zip(x, g.exact_acc, g.screened_acc):
+            ax.text(xi - 0.2, a + 1.5, format(a, ".0f"), ha="center", fontsize=6.5)
+            ax.text(xi + 0.2, b + 1.5, format(b, ".0f"), ha="center", fontsize=6.5)
+        ax.set_xticks(x)
+        ax.set_xlabel("Malicious hospitals of 5")
+        ax.set_title(split, fontsize=9)
+        ax.set_ylim(0, 108)
+    axes[0].set_ylabel("Test accuracy (%)")
+    axes[0].legend(fontsize=6.5, loc="lower left")
+    fig.suptitle("Label-flip poisoning, mean of 5 seeds: screening recovers the model "
+                 "while honest hospitals hold the majority", fontsize=9)
+    _save(fig, "fig_screening")
+
+
 ALL = [fig2_accuracy_comparison, fig3_train_vs_validation, fig_cv_confidence,
        fig_federated_scaling, fig_mia_auc, fig_noniid, fig_poisoning,
-       fig_crypto_overhead, fig_sequential]
+       fig_crypto_overhead, fig_sequential, fig_preprocessing, fig_screening]
 
 if __name__ == "__main__":
     for f in ALL:

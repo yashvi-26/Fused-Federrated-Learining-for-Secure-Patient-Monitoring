@@ -1,0 +1,10 @@
+split,n_malicious,exact_acc,screened_acc,screened_std,honest_excluded,malicious_kept,runs
+IID,0,98.33,98.33,0.0,0,0,5
+IID,1,91.17,96.5,1.24,0,0,5
+IID,2,68.83,96.0,1.37,0,0,5
+Dirichlet 0.5,0,98.33,98.33,0.0,0,0,5
+Dirichlet 0.5,1,78.0,95.67,1.81,0,0,5
+Dirichlet 0.5,2,62.5,48.67,45.01,7,6,5
+Dirichlet 0.1,0,98.33,98.33,0.0,0,0,5
+Dirichlet 0.1,1,78.67,92.67,6.78,0,0,5
+Dirichlet 0.1,2,46.5,61.0,35.13,4,5,5

@@ -1,0 +1,4 @@
+split,pooled_median_acc_mean,pooled_median_acc_std,federated_exact_acc_mean,federated_exact_acc_std,local_only_acc_mean,local_only_acc_std
+IID,98.33,0.0,99.17,0.0,97.53,0.36
+Dirichlet 0.5,98.33,0.0,99.17,0.0,88.53,4.05
+Dirichlet 0.1,98.33,0.0,99.17,0.0,83.83,4.32
