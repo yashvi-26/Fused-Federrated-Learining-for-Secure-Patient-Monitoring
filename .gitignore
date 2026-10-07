@@ -16,3 +16,6 @@ WhatsApp Image*.jpeg
 
 # Slide previews are a local QA artefact, regenerate from the pptx
 ppt/preview/
+
+# Local test cache
+.pytest_cache/
