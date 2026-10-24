@@ -131,12 +131,16 @@ def federated_elm_exact(parts, Xtr, ytr, hidden=(128, 64, 32), C=1e4, seed=42):
 
 
 def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
-                             poison=(), screen=False):
+                             poison=(), screen=False, liars=(), mask_seed=0):
     """Exact federated Deep ELM-AE. Returns (model, bytes_uploaded).
 
     `poison` holds indices of label-flipping hospitals. Labels enter only the
     final round (the autoencoder layers are unsupervised), so that is where
     `screen=True` applies screened_aggregate; model.kept lists who survived.
+    screen="secure" / "self" screen without the server seeing single uploads
+    (src/secure_screen.py): every round is then summed under pairwise masks,
+    `liars` misreport their score, and model.screen_info says what was caught
+    and what leaked.
     model.uploads[r][k] is what hospital k sent in round r, (A_k, B_k), and
     model.projections[l] the broadcast (W, b) of layer l: everything the server
     sees, kept so src/attacks.py can attack it.
@@ -168,16 +172,20 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
         lim = np.sqrt(6.0 / (prev + h))
         W = rng.uniform(-lim, lim, (prev, h))
         b = rng.uniform(-lim, lim, h)
-        A, B = np.zeros((h, h)), np.zeros((h, prev))
         model.projections.append((W, b))
         model.uploads.append([])
         for Z in Zs:
             H = _relu(Z @ W + b)
             Ak, Bk = H.T @ H, H.T @ Z
-            A += Ak
-            B += Bk
             nbytes += Ak.nbytes + Bk.nbytes
             model.uploads[-1].append((Ak, Bk))
+        if screen in ("secure", "secure-unprotected", "self"):
+            from .secure_screen import masked_sum
+            A = masked_sum([u[0] for u in model.uploads[-1]], mask_seed + 2 * h)
+            B = masked_sum([u[1] for u in model.uploads[-1]], mask_seed + 2 * h + 1)
+        else:
+            A = sum(u[0] for u in model.uploads[-1])
+            B = sum(u[1] for u in model.uploads[-1])
         v = np.linalg.solve(A + np.eye(h) / C, B)
         model.Ws.append(v.T)
         model.bs.append(np.zeros(h))
@@ -191,7 +199,16 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
         stats.append((Z.T @ Z, Z.T @ T, len(p), np.bincount(y, minlength=2)))
         nbytes += stats[-1][0].nbytes + stats[-1][1].nbytes
     model.uploads.append([s[:2] for s in stats])
-    if screen:
+    if screen in ("secure", "secure-unprotected", "self"):
+        from .secure_screen import cross_checked_screen, self_scored_screen
+        kw = dict(seed=mask_seed, liars=liars)
+        if screen == "self":
+            fn = self_scored_screen
+        else:
+            fn = cross_checked_screen
+            kw["withhold"] = screen == "secure"
+        model.beta, model.kept, model.screen_info = fn(stats, C, prev, **kw)
+    elif screen:
         model.beta, model.kept = screened_aggregate(stats, C, prev)
     else:
         model.beta, model.kept = aggregate_exact(stats, C, prev), list(range(len(parts)))

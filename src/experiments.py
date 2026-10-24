@@ -543,9 +543,122 @@ def e14_fedprox():
     return save(summ, "e14_fedprox")
 
 
+def _best_ms(fn, repeats):
+    """Median wall time of `repeats` calls, in ms (median resists OS jitter)."""
+    out = []
+    for _ in range(repeats):
+        t0 = time.perf_counter()
+        fn()
+        out.append((time.perf_counter() - t0) * 1000)
+    return float(np.median(out))
+
+
+def e15_hardware():
+    """Wall-clock cost of every model on the test laptop, one process, one thread pool."""
+    print("E15  hardware benchmark")
+    import platform
+    Xtr, Xte, ytr, yte, _ = get_split()
+    parts = partition_iid(len(ytr), 5, seed=0)
+    one = Xte[:1]
+    models = {
+        "A1 Random stack 128/64/32": lambda: DELM(seed=42),
+        "A2 Deep ELM-AE 128/64/32": lambda: DeepELM_AE(seed=42),
+        "A3 Single-layer ELM 1024": lambda: DELM(hidden=(1024,), seed=42),
+        "B MLP Adam 100 epochs": lambda: make_variant_b(seed=42),
+    }
+    rows = []
+    for name, make in models.items():
+        m = make().fit(Xtr, ytr)
+        n_par = (sum(c.size + i.size for c, i in zip(m.coefs_, m.intercepts_))
+                 if hasattr(m, "coefs_") else
+                 sum(W.size + np.count_nonzero(b) for W, b in zip(m.Ws, m.bs))
+                 + m.beta.size)   # ELM-AE layers carry no bias
+        rows.append({"what": name, "train_ms": _best_ms(lambda: make().fit(Xtr, ytr), 5),
+                     "predict_1_patient_ms": _best_ms(lambda: m.predict(one), 200),
+                     "predict_120_patients_ms": _best_ms(lambda: m.predict(Xte), 50),
+                     "parameters": int(n_par),
+                     "test_acc": (m.predict(Xte) == yte).mean() * 100})
+
+    # Federated Deep ELM-AE, 5 hospitals, split into client and server work.
+    fed_ms = _best_ms(lambda: federated_deep_elm_exact(parts, Xtr, ytr, seed=42), 5)
+    m, nbytes = federated_deep_elm_exact(parts, Xtr, ytr, seed=42)
+    H = [m.hidden_features(Xtr[p]) for p in parts]
+    T = [m._targets(ytr[p]) for p in parts]
+    client_ms = _best_ms(lambda: (H[0].T @ H[0], H[0].T @ T[0]), 200)
+    A, B = sum(h.T @ h for h in H), sum(h.T @ t for h, t in zip(H, T))
+    server_ms = _best_ms(lambda: np.linalg.solve(A + np.eye(32) / 1e4, B), 200)
+    rows += [{"what": "Federated Deep ELM-AE, 5 hospitals, all 4 rounds",
+              "train_ms": fed_ms, "parameters": m.beta.size + sum(W.size for W in m.Ws),
+              "upload_bytes_total": nbytes,
+              "test_acc": (m.predict(Xte) == yte).mean() * 100},
+             {"what": "One hospital, final-round statistics (56 patients)",
+              "train_ms": client_ms},
+             {"what": "Server, sum + 32x32 solve", "train_ms": server_ms}]
+    df = pd.DataFrame(rows)
+    df["machine"] = platform.processor()
+    df["python"] = platform.python_version()
+    df["numpy"] = np.__version__
+    return save(df, "e15_hardware")
+
+
+SCREENS = {"E12 leave-one-out (server sees uploads)": dict(screen=True),
+           "Self-scored leave-one-out (masked)": dict(screen="self"),
+           "Cross-checked groups, no withholding (masked)": dict(screen="secure-unprotected"),
+           "Cross-checked groups (masked)": dict(screen="secure")}
+
+
+def _screen_run(job):
+    split, alpha, n_bad, s, name, lie = job
+    Xtr, Xte, ytr, yte, _ = get_split()
+    parts, bad = _parts(ytr, alpha, s), set(range(n_bad))
+    m, _ = federated_deep_elm_exact(parts, Xtr, ytr, poison=bad, mask_seed=s,
+                                    liars=bad if lie else (), **SCREENS[name])
+    info = getattr(m, "screen_info", {})
+    aborted = m.beta is None
+    return {"split": split, "n_malicious": n_bad, "seed": s, "screen": name,
+            "attacker_lies": lie,
+            "acc": np.nan if aborted else (m.predict(Xte) == yte).mean() * 100,
+            "cheat_detected": info.get("cheat_detected", False),
+            "honest_excluded": 0 if aborted else len(set(range(5)) - bad - set(m.kept)),
+            "malicious_kept": 0 if aborted else len(bad & set(m.kept)),
+            "honest_withheld": len(set(info.get("withheld", [])) - bad),
+            "honest_exposed": len(set(info.get("exposed", [])) - bad),
+            "sums_revealed": info.get("revealed", np.nan)}
+
+
+def e16_secure_screening():
+    """E12 screening without the server seeing a single upload (decision.md wk 1-2).
+
+    Same splits, attackers and seeds as E12. Each attacker either reports its
+    score honestly or lies (reports a positive score). E12 reads the uploads, so
+    lying does not apply to it.
+    """
+    print("E16  screening under secure aggregation")
+    jobs = [(split, alpha, n_bad, s, name, lie)
+            for split, alpha in SPLITS.items() for n_bad in (0, 1, 2)
+            for s in list(SEEDS)[:5] for name in SCREENS
+            for lie in ((False, True) if n_bad and "masked" in name else (False,))]
+    os.environ["OMP_NUM_THREADS"] = os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    with ProcessPoolExecutor() as ex:
+        raw = pd.DataFrame(list(ex.map(_screen_run, jobs)))
+    save(raw, "e16_secure_screening_raw")
+    summ = (raw.groupby(["split", "n_malicious", "screen", "attacker_lies"], sort=False)
+               .agg(acc=("acc", "mean"), acc_std=("acc", "std"),
+                    cheat_detected=("cheat_detected", "sum"),
+                    honest_excluded=("honest_excluded", "sum"),
+                    malicious_kept=("malicious_kept", "sum"),
+                    honest_withheld=("honest_withheld", "sum"),
+                    honest_exposed=("honest_exposed", "sum"),
+                    runs=("seed", "count"))
+               .round(2).reset_index())
+    return save(summ, "e16_secure_screening")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
-       e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox]
+       e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox,
+       e15_hardware, e16_secure_screening]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

@@ -1,0 +1,8 @@
+what,train_ms,predict_1_patient_ms,predict_120_patients_ms,parameters,test_acc,upload_bytes_total,machine,python,numpy
+A1 Random stack 128/64/32,11.774200000218116,0.1102499954868108,0.6290500023169443,13600.0,87.5,,"Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",3.11.0,1.26.4
+A2 Deep ELM-AE 128/64/32,99.33130000717938,0.11680000170599669,1.1588000052142888,13376.0,98.33333333333333,,"Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",3.11.0,1.26.4
+A3 Single-layer ELM 1024,294.7655999887502,0.45244999637361616,2.1129000087967142,27648.0,95.0,,"Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",3.11.0,1.26.4
+B MLP Adam 100 epochs,1095.814900007099,0.5557999975280836,1.1686500001815148,13569.0,99.16666666666667,,"Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",3.11.0,1.26.4
+"Federated Deep ELM-AE, 5 hospitals, all 4 rounds",124.92859999474604,,,13376.0,98.33333333333333,1436160.0,"Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",3.11.0,1.26.4
+"One hospital, final-round statistics (56 patients)",0.03070000821026042,,,,,,"Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",3.11.0,1.26.4
+"Server, sum + 32x32 solve",7.436299994878937,,,,,,"Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",3.11.0,1.26.4

@@ -1,0 +1,55 @@
+split,n_malicious,screen,attacker_lies,acc,acc_std,cheat_detected,honest_excluded,malicious_kept,honest_withheld,honest_exposed,runs
+IID,0,E12 leave-one-out (server sees uploads),False,98.33,0.0,0,0,0,0,0,5
+IID,0,Self-scored leave-one-out (masked),False,98.33,0.0,0,0,0,0,0,5
+IID,0,"Cross-checked groups, no withholding (masked)",False,98.33,0.0,0,0,0,0,0,5
+IID,0,Cross-checked groups (masked),False,98.33,0.0,0,0,0,0,0,5
+IID,1,E12 leave-one-out (server sees uploads),False,96.5,1.24,0,0,0,0,0,5
+IID,1,Self-scored leave-one-out (masked),False,96.5,1.24,0,0,0,0,0,5
+IID,1,Self-scored leave-one-out (masked),True,91.17,3.21,0,0,5,0,0,5
+IID,1,"Cross-checked groups, no withholding (masked)",False,96.5,1.24,0,0,0,0,1,5
+IID,1,"Cross-checked groups, no withholding (masked)",True,,,5,0,0,0,0,5
+IID,1,Cross-checked groups (masked),False,96.33,1.26,0,1,0,1,0,5
+IID,1,Cross-checked groups (masked),True,,,5,0,0,0,0,5
+IID,2,E12 leave-one-out (server sees uploads),False,96.0,1.37,0,0,0,0,0,5
+IID,2,Self-scored leave-one-out (masked),False,96.0,1.37,0,0,0,0,0,5
+IID,2,Self-scored leave-one-out (masked),True,6.5,3.03,0,15,10,0,0,5
+IID,2,"Cross-checked groups, no withholding (masked)",False,96.0,1.37,0,0,0,0,5,5
+IID,2,"Cross-checked groups, no withholding (masked)",True,,,5,0,0,0,0,5
+IID,2,Cross-checked groups (masked),False,92.5,10.32,0,5,1,5,0,5
+IID,2,Cross-checked groups (masked),True,,,5,0,0,0,0,5
+Dirichlet 0.5,0,E12 leave-one-out (server sees uploads),False,98.33,0.0,0,0,0,0,0,5
+Dirichlet 0.5,0,Self-scored leave-one-out (masked),False,98.33,0.0,0,0,0,0,0,5
+Dirichlet 0.5,0,"Cross-checked groups, no withholding (masked)",False,98.33,0.0,0,0,0,0,0,5
+Dirichlet 0.5,0,Cross-checked groups (masked),False,98.33,0.0,0,0,0,0,0,5
+Dirichlet 0.5,1,E12 leave-one-out (server sees uploads),False,95.67,1.81,0,0,0,0,0,5
+Dirichlet 0.5,1,Self-scored leave-one-out (masked),False,95.67,1.81,0,0,0,0,0,5
+Dirichlet 0.5,1,Self-scored leave-one-out (masked),True,64.0,35.33,0,5,5,0,0,5
+Dirichlet 0.5,1,"Cross-checked groups, no withholding (masked)",False,81.17,22.47,0,2,2,0,1,5
+Dirichlet 0.5,1,"Cross-checked groups, no withholding (masked)",True,,,5,0,0,0,0,5
+Dirichlet 0.5,1,Cross-checked groups (masked),False,81.0,22.32,0,3,2,2,0,5
+Dirichlet 0.5,1,Cross-checked groups (masked),True,,,5,0,0,0,0,5
+Dirichlet 0.5,2,E12 leave-one-out (server sees uploads),False,48.67,45.01,0,7,6,0,0,5
+Dirichlet 0.5,2,Self-scored leave-one-out (masked),False,48.67,45.01,0,7,6,0,0,5
+Dirichlet 0.5,2,Self-scored leave-one-out (masked),True,29.33,38.18,0,10,10,0,0,5
+Dirichlet 0.5,2,"Cross-checked groups, no withholding (masked)",False,55.17,38.35,0,6,4,0,2,5
+Dirichlet 0.5,2,"Cross-checked groups, no withholding (masked)",True,,,5,0,0,0,0,5
+Dirichlet 0.5,2,Cross-checked groups (masked),False,52.33,34.95,0,8,4,4,0,5
+Dirichlet 0.5,2,Cross-checked groups (masked),True,,,5,0,0,0,0,5
+Dirichlet 0.1,0,E12 leave-one-out (server sees uploads),False,98.33,0.0,0,0,0,0,0,5
+Dirichlet 0.1,0,Self-scored leave-one-out (masked),False,98.33,0.0,0,0,0,0,0,5
+Dirichlet 0.1,0,"Cross-checked groups, no withholding (masked)",False,98.17,0.37,0,1,0,0,0,5
+Dirichlet 0.1,0,Cross-checked groups (masked),False,98.17,0.37,0,1,0,0,0,5
+Dirichlet 0.1,1,E12 leave-one-out (server sees uploads),False,92.67,6.78,0,0,0,0,0,5
+Dirichlet 0.1,1,Self-scored leave-one-out (masked),False,92.67,6.78,0,0,0,0,0,5
+Dirichlet 0.1,1,Self-scored leave-one-out (masked),True,75.17,22.44,0,1,5,0,0,5
+Dirichlet 0.1,1,"Cross-checked groups, no withholding (masked)",False,92.67,6.78,0,0,0,0,1,5
+Dirichlet 0.1,1,"Cross-checked groups, no withholding (masked)",True,,,5,0,0,0,0,5
+Dirichlet 0.1,1,Cross-checked groups (masked),False,92.67,6.78,0,1,0,1,0,5
+Dirichlet 0.1,1,Cross-checked groups (masked),True,,,5,0,0,0,0,5
+Dirichlet 0.1,2,E12 leave-one-out (server sees uploads),False,61.0,35.13,0,4,5,0,0,5
+Dirichlet 0.1,2,Self-scored leave-one-out (masked),False,61.0,35.13,0,4,5,0,0,5
+Dirichlet 0.1,2,Self-scored leave-one-out (masked),True,37.67,25.7,0,7,10,0,0,5
+Dirichlet 0.1,2,"Cross-checked groups, no withholding (masked)",False,67.83,33.75,0,2,3,0,4,5
+Dirichlet 0.1,2,"Cross-checked groups, no withholding (masked)",True,,,5,0,0,0,0,5
+Dirichlet 0.1,2,Cross-checked groups (masked),False,67.0,35.81,0,6,3,4,0,5
+Dirichlet 0.1,2,Cross-checked groups (masked),True,,,5,0,0,0,0,5

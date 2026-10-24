@@ -1,0 +1,254 @@
+# End-term plan and decision log
+
+Mid-term was on 9 Oct 2026. This file turns the end-term slide (slide 15 of
+`ppt/build_ppt.py`) into week-by-week work, and records each design decision with
+the reason for it, so the end-term report and the viva can cite them.
+
+Assumed calendar (the end-term date is not fixed yet; shift the weeks if it is):
+
+| Week | Dates | Block |
+|---|---|---|
+| 1-2 | 21 Oct - 3 Nov | Screening and secure aggregation together |
+| 3-4 | 4 - 17 Nov | Real multi-site data (UCI Heart Disease, 4 hospitals) |
+| 5-6 | 18 Nov - 1 Dec | Real network (one process / laptop per hospital) |
+| 7-8 | 2 - 15 Dec | Harder attackers |
+| Final | 16 Dec onward | Report, deck, viva practice |
+
+Rules that hold every week (same as mid-term):
+- Every number in the report or deck comes from a CSV written by `src/experiments.py`.
+- Every new piece of logic ends with an `assert`-based self-check in its module's `__main__`.
+- A negative result is a result: if something does not work, measure how and why, and
+  write it up instead of hiding it.
+- Each block ends with: CSV(s) in `results/`, one figure, a FINDINGS.md section, a
+  commit.
+
+---
+
+## Weeks 1-2 - screening and secure aggregation together
+
+### The problem
+
+E12 screening judges hospital k with the model trained on everyone else:
+
+    beta_-k = (A - A_k + I/C)^-1 (B - B_k),   agree_k = <beta_-k, B_k> / n_k
+
+so the server must see each hospital's own `A_k, B_k`. E13 shows that a single
+upload lets a curious server rebuild the patient records. Secure aggregation (pairwise
+masks) hides single uploads and reveals only sums. Today you get one protection or the
+other, not both.
+
+### Why the obvious fixes fail
+
+1. **Ask the server for leave-one-out sums** (aggregate everyone except k, for each k).
+   The server then holds both `A` and `A_-k`, so `A_k = A - A_-k`: exactly the single
+   upload we were hiding. Any protocol that reveals sums over two sets which differ by
+   one hospital reveals that hospital. This is the rule all designs are checked against.
+2. **Let each hospital score itself.** After secure aggregation the total `A, B` can be
+   broadcast, and hospital k knows its own `A_k, B_k`, so it can compute the exact LOO
+   score locally. But the attacker is the one doing the computing: it just reports a
+   positive score. Nothing binds the report to what it uploaded.
+3. **Paillier / full MPC for the matrix inverse.** Possible in principle, but it is a
+   32x32 solve per hospital under encryption. E7 already measured Paillier at orders of
+   magnitude slower than plain arithmetic for sums alone. Out of scope for 2 weeks.
+
+### Chosen design: cross-checked group screening (to be confirmed by experiment)
+
+The idea: make the score **linear in the hospital's own upload**, using a reference
+model that does not contain that hospital. Then each hospital can report its score,
+and the server can check the reports against a sum it already holds.
+
+1. The server draws a random split of the hospitals into two groups G1, G2 (sizes
+   floor(n/2), ceil(n/2)) from a broadcast seed.
+2. Each group runs masked secure aggregation of its final-round statistics on its own.
+   The server learns `A_G1, B_G1` and `A_G2, B_G2`, never a single hospital's.
+3. The server broadcasts `beta_G1`, `beta_G2` and the group class counts.
+4. Hospital k in G2 computes `r_k = <beta_G1, B_k>` (and symmetric for G1), and reports
+   `r_k`, `n_k` and its class counts.
+5. **Sum check.** `r_k` is linear in `B_k`, so the honest reports of a group must add up
+   to `<beta_G1, B_G2>`, which the server can compute from what it already has. Class
+   counts must add up to the group counts. A hospital that inflates its score breaks
+   the sum, so cheating is detected, not trusted. Two colluders in one group can still
+   move score between them; one of them must then go negative and get dropped. Stated
+   as a limitation.
+6. Drop the most negative judgeable hospital (same zero cut-off and same 0.1
+   "judgeable" rule as E12), re-aggregate its group without it, and repeat until nobody
+   is negative.
+7. The final model is the exact solve over the kept hospitals.
+
+**What the server learns** (declared, and audited in code):
+- sums over G1, G2, and over each group after a drop, so a dropped hospital's own
+  statistics leak (it was dropped as an attacker, and that is the cost). An honest
+  hospital dropped by mistake leaks too, so the false-drop rate matters twice;
+- one score, one size and one class count per hospital.
+
+**Audit.** After every run, check whether any *kept* hospital's indicator vector is in
+the span of the revealed sets (rank test). If it is, the server can solve for that
+hospital's upload: an "exposure". Example: G1 = {attacker, h}. Dropping the attacker
+reveals `A_attacker`, and `A_G1 - A_attacker = A_h`. The experiment counts exposures
+instead of assuming they never happen.
+
+**Expected weakness.** The reference model is half the federation, not n-1 hospitals:
+weaker, and contaminated when the attacker is in the other group. Under label skew, more
+hospitals will be unjudgeable. The experiment measures how much detection this costs
+against E12.
+
+### Week 1 tasks
+- [x] Write this plan.
+- [x] `src/secure_screen.py`: group masked aggregation, scoring, sum check, drop loop,
+      exposure audit. Self-check passes: honest federation stays exact, a flipping
+      hospital is dropped, a lying one is caught, a dropped attacker's partner is
+      withheld, not exposed.
+- [x] Hooked into `fl.federated_deep_elm_exact` (`screen="secure"`,
+      `"secure-unprotected"`, `"self"`), with all four rounds under masking.
+- [x] E16 run (pulled forward from week 2), `results/e16_secure_screening*.csv`.
+
+### Week 1 results (E16, 5 hospitals, 5 seeds per row)
+- **Self-scored LOO** is identical to E12 while everyone is honest, and useless
+  against a liar: liars are never dropped, and with 2 liars on IID accuracy falls to
+  **6.5%**, because the liars' contamination gets 15 honest hospitals dropped instead.
+- **Cross-checked groups** catch a lying attacker in **every** run (30/30 rows with a
+  liar: the round is aborted). With honest reporting they match E12 on IID (96.50 vs
+  96.50 with 1 attacker) and lose under skew (Dirichlet 0.5, 1 attacker: 81.0 vs
+  95.7). That is the weaker half-federation reference, as predicted.
+- **Exposure is real.** Without withholding, an honest partner was exposed in 1/5
+  (IID, 1 attacker) to 5/5 (IID, 2 attackers) runs. With withholding, 0 exposures in
+  every run. The cost: IID 2 attackers drops from 96.0 to 92.5, and 1 attacker survives
+  in 5 runs (an emptied group leaves nobody to judge the rest).
+- Masking had to be done in modular integers: float masks cancel only to ~1e-10,
+  which the ridge solves amplify to 3.5e-3 on beta. With exact integer masks the
+  honest secure run equals the plain one again.
+
+### Week 2 tasks
+- [ ] Figure (`fig_secure_screening.png`): accuracy and honest exposed/withheld per
+      screen, with the liar rows as "caught" markers.
+- [ ] FINDINGS.md section "Limitation 1, revisited"; deck slide update; the demo's
+      poisoned-hospital toggle gets a "secure screening" option.
+- [ ] Try one fix for the skew loss: more hospitals. With 6 or more, groups of 3 or
+      more mean one drop never isolates a partner. Re-run E16 at 6 and 10 hospitals and
+      see if withholding stops costing anything.
+- [ ] Open question to settle: does the final-round exposure matter as much as the
+      first-round one? E13 attacked the first layer only. If time allows, run the
+      inversion on a final-round upload.
+- [ ] Decision recorded below: does cross-checked screening replace E12 in the demo, or
+      stay as an alternative with its cost stated?
+
+**Done when:** screening runs on masked uploads with a measured detection rate, or
+there is a clear negative result saying where and why it fails.
+
+---
+
+## Weeks 3-4 - real multi-site data: UCI Heart Disease
+
+Why: so far "hospitals" are random splits of one CKD file. UCI Heart Disease
+(Janosi et al., UCI repository id 45) was collected at four real sites: Cleveland (303),
+Hungary (294), Switzerland (123) and VA Long Beach (200), about 920 patients, 13 features.
+The sites really do differ: Switzerland is about 90% positive, and Switzerland/VA are
+missing most of `ca`, `thal` and `slope`. That is real heterogeneity, not a simulated
+Dirichlet split.
+
+### Week 3
+- [ ] Download the four `processed.*.data` files into `data/heart/` and record their
+      SHA-256 in this file. Loader in `src/data.py` (`load_heart()` returns X, y, site).
+      Target: `num > 0` -> 1.
+- [ ] Per-site table: size, positive rate, missing rate per feature (it goes in the
+      report as "how different are the hospitals").
+- [ ] Federated preprocessing (E11 code path, `preprocess_federated`) on the real sites.
+      Decision to record: drop `ca`/`thal` or impute them federatedly. Run both and report.
+- [ ] Self-check: federated preprocessing == pooled preprocessing on these files.
+
+### Week 4
+- [ ] E17: centralised vs local-only vs exact federated, per site. Plus
+      **leave-one-site-out**: train on 3 sites, test on the 4th. This is the
+      external-validation question the mid-term Q/A prep could not answer.
+- [ ] E18: screening on real sites. First with no attacker (does an honest but
+      different site such as Switzerland get dropped? That is the real false-positive
+      risk), then with one site poisoned. Both plain LOO and cross-checked groups.
+- [ ] Figure + FINDINGS.md section; update the demo to offer the heart data set.
+
+**Done when:** exact federation, screening and federated preprocessing are re-run on
+the real sites, with the per-site results in CSVs.
+
+---
+
+## Weeks 5-6 - real network
+
+Why: today every hospital is a list element in one Python process. Real federation
+has transport, delay, and hospitals that drop out halfway.
+
+### Decision: stdlib transport, not Flower
+Flower is built around iterative FedAvg rounds of model weights. This method sends
+sufficient statistics once per layer, and masked sums need a custom message flow
+anyway. `multiprocessing.connection` (Listener/Client with an `authkey`) is in the
+standard library and gives authenticated framed messages over TCP. No new dependency.
+Caveat to state: it pickles messages, so it is only safe between machines that share the
+authkey (a LAN demo, not the internet). Arrays go as raw bytes with a shape/dtype header.
+
+### Week 5
+- [ ] `src/net.py`: `python -m src.net server --hospitals 4` and
+      `python -m src.net hospital --site cleveland --server HOST:PORT`.
+      Same four rounds as `federated_deep_elm_exact`, masks exchanged by seed agreement.
+- [ ] Self-check: networked run on localhost gives the same beta as the in-process
+      simulator (to float round-off).
+- [ ] E19: bytes on the wire and wall time per round, localhost, 2-10 hospitals.
+
+### Week 6
+- [ ] Run across 2-4 laptops on one Wi-Fi. Measure latency per round.
+- [ ] Drop-out: kill one hospital mid-round. Masks no longer cancel, so the round must
+      restart among the survivors. Implement the simple version (abort and re-mask) and
+      measure its cost. Bonawitz-style secret-shared mask recovery stays future work.
+- [ ] Live demo script for the viva (one server laptop, hospitals on others, a
+      fallback to localhost processes if the room has no network).
+
+**Done when:** live multi-laptop run, with bytes and latency measured.
+
+---
+
+## Weeks 7-8 - harder attackers
+
+Why: E12 only tests whole-site label flips, the easiest attacker to spot.
+
+### Week 7
+- [ ] Partial flips: fraction 10, 20, 30, 40, 50% (`attacks.label_flip(fraction=)`),
+      1 and 2 attackers, CKD and heart data. Plot detection rate and accuracy against
+      flip fraction for plain LOO and cross-checked screening. State the breaking point
+      (smallest fraction detected in >= 80% of runs).
+- [ ] Note to check: at 50% a flip is pure label noise and scores sit near zero, so it
+      may be undetectable, and also mostly harmless. Measure both detection and damage.
+
+### Week 8
+- [ ] Rule-aware attacker: it knows the zero cut-off and can compute its own score
+      (under cross-checked screening it is sent `beta_other`), so it flips the largest
+      fraction that keeps its score >= 0. Measure the most damage it can do undetected.
+- [ ] Scaling attack: upload `c * A_k, c * B_k` (claims more patients). The score is
+      normalised by the reported `n_k`, so test whether that hides it. Possible fix: the
+      sum check on counts.
+- [ ] Figure + FINDINGS.md section ("what screening cannot stop").
+
+**Done when:** detection rate against flip fraction, with the breaking point stated,
+plus the rule-aware attacker's undetected damage.
+
+---
+
+## Final weeks - report and viva
+
+- [ ] Re-run `python -m src.experiments --all` from a clean checkout. Every CSV is
+      regenerated, and the figures and deck are rebuilt from them.
+- [ ] End-term report: mid-term content + the four blocks above, each with its decision
+      from this file.
+- [ ] Deck: replace the plan slide with results, keep the 9 mandated sections.
+- [ ] Verify the citations written from memory on 5 Oct (CKD prevalence, SEEK, CDC,
+      EXAM, FeTS, ELM*, BREA) before they go into the report.
+- [ ] Two mock vivas, focused on what changed since mid-term.
+
+---
+
+## Decision log
+
+| Date | Decision | Why |
+|---|---|---|
+| 21 Oct | Weeks 1-2 use cross-checked group screening, not LOO sums or self-scoring | LOO sums reveal single uploads by subtraction; self-scores are unbinding; group scores are linear in the upload, so a sum check binds them |
+| 21 Oct | Exposure audit is a rank test over revealed sets, run on every experiment | "Never reveals a single upload" is a claim about set algebra, so test it, do not assume it |
+| 21 Oct | Secure sums use integer masks mod 2^320 over an exact 2^200 fixed-point encoding, not float masks | Float masks broke exactness (beta off by 3.5e-3); integer masking is what SecAgg does, and it is exact and uniformly hiding |
+| 21 Oct | Default policy is withholding: an honest hospital whose sum a drop would isolate is left out, not exposed | Privacy is the point of this block; the cost (data lost, ~3.5 points in the worst row) is measured and stated |
+| 21 Oct | A detected lie aborts the round instead of guessing the liar | Finding the liar needs sums over smaller sets, which would expose honest hospitals |
+| 21 Oct | Network layer on stdlib `multiprocessing.connection`, not Flower | One-shot sufficient statistics do not fit Flower's FedAvg loop; no new dependency |
