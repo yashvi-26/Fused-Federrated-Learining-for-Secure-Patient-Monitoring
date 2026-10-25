@@ -92,6 +92,13 @@ def cross_checked_screen(stats, C, d, seed=0, liars=(), withhold=True):
     """
     n = len(stats)
     rng = np.random.default_rng(seed)
+    if n < 4:
+        # A group of one would publish that hospital's upload as its "sum".
+        # Too few hospitals to judge anyone privately: one masked sum, no screen.
+        A, B = (masked_sum([s[j] for s in stats], seed + j) for j in (0, 1))
+        return (np.linalg.solve(A + np.eye(d) / C, B), list(range(n)),
+                {"cheat_detected": False, "drops": [], "withheld": [],
+                 "screened": False, "revealed": 1, "exposed": []})
     perm = rng.permutation(n)
     groups = [set(perm[:n // 2].tolist()), set(perm[n // 2:].tolist())]
     revealed, cache = [], {}
@@ -105,7 +112,7 @@ def cross_checked_screen(stats, C, d, seed=0, liars=(), withhold=True):
             revealed.append(key)
         return cache[key]
 
-    info = {"cheat_detected": False, "drops": [], "withheld": []}
+    info = {"cheat_detected": False, "drops": [], "withheld": [], "screened": True}
     kept = sorted(range(n))
     while True:
         sums = [group_sum(g) if g else None for g in groups]
@@ -218,6 +225,14 @@ if __name__ == "__main__":
         assert 0 not in m.kept, (mode, m.kept)
         print(f"OK  {mode}: honest run exact and unexposed; flipping hospital dropped "
               f"({acc(m):.2f}%)")
+
+    # 3a. Fewer than 4 hospitals: no group of one is ever published.
+    for k in (2, 3):
+        p3 = partition_iid(len(ytr), k, seed=0)
+        m, _ = federated_deep_elm_exact(p3, Xtr, ytr, seed=42, poison=(0,),
+                                        screen="secure")
+        assert not m.screen_info["screened"] and m.screen_info["exposed"] == []
+    print("OK  2-3 hospitals: one masked sum, no screening, nobody exposed")
 
     # 3b. Attacker 0 sharing a group with one honest hospital: without
     #     withholding the partner is exposed; with it, the partner is left out.
