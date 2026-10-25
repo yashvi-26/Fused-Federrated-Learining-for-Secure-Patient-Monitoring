@@ -176,6 +176,43 @@ def test_attack_without_screening_warns(page):
     expect(p.get_by_text("went straight into the sum")).to_be_visible()
 
 
+def test_masked_screening_honest_stays_exact(page):
+    p = tab(page, "Federated round")
+    click(p, "Mask uploads while screening")
+    train(p)
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
+    expect(p.get_by_text("Masked: the server saw only sums")).to_be_visible()
+
+
+def test_masked_screening_excludes_attacker(page):
+    p = tab(page, "Federated round")
+    click(p, "uploads flipped labels")
+    click(p, "Mask uploads while screening")
+    train(p)
+    expect(p.get_by_text("Screening excluded Hospital A")).to_be_visible()
+    expect(metric(p, "Validation accuracy")).to_have_text("99.17%")
+
+
+def test_masked_screening_four_nodes_withholds_partner(page):
+    """Groups of 2: dropping A would publish its partner's upload, so C sits out."""
+    p = tab(page, "Federated round")
+    set_slider(p, "Hospital nodes", 1, "ArrowLeft")
+    click(p, "uploads flipped labels")
+    click(p, "Mask uploads while screening")
+    train(p)
+    expect(p.get_by_text("Screening excluded Hospital A")).to_be_visible()
+    expect(p.get_by_text("Hospital C left out unblamed")).to_be_visible()
+
+
+def test_masked_screening_three_nodes_refuses_to_screen(page):
+    p = tab(page, "Federated round")
+    set_slider(p, "Hospital nodes", 2, "ArrowLeft")
+    click(p, "uploads flipped labels")
+    click(p, "Mask uploads while screening")
+    train(p)
+    expect(p.get_by_text("Masked screening needs at least 4 hospitals")).to_be_visible()
+
+
 def test_two_nodes_attack_screen_on_does_not_say_turn_screening_on(page):
     """Regression: screening needs 3+ hospitals; the old message blamed the user."""
     p = tab(page, "Federated round")

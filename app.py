@@ -70,6 +70,9 @@ with tab1:
                              "(an attack, or a site that codes CKD backwards)")
         screen = st.checkbox("Screen uploads before summing (ours)", value=True,
                              disabled=not method.startswith("Exact"))
+        masked = st.checkbox("Mask uploads while screening: the server never sees "
+                             "one hospital's matrices", value=False,
+                             disabled=not (method.startswith("Exact") and screen))
         go = st.button("Run federated training", type="primary")
 
     alpha = {"IID (identical case mix)": None, "Mild skew": 1.0,
@@ -93,8 +96,9 @@ with tab1:
         with st.spinner("Hospitals training locally..."):
             t0 = time.perf_counter()
             if method.startswith("Exact"):
+                mode = "secure" if (screen and masked) else screen
                 model, nbytes = federated_deep_elm_exact(parts, Xtr, ytr, seed=42,
-                                                         poison=poison, screen=screen)
+                                                         poison=poison, screen=mode)
                 rounds, hist = len(HIDDEN) + 1, None
             else:
                 model, hist, nbytes = federated_elm(parts, Xtr, ytr, rounds=20,
@@ -129,8 +133,24 @@ with tab1:
                        "the mean of the solutions is not the solution of the mean.")
         else:
             kept = getattr(model, "kept", range(n_nodes))
-            dropped = [HOSPITALS[i] for i in range(n_nodes) if i not in kept]
-            if dropped:
+            info = getattr(model, "screen_info", {})
+            withheld = [HOSPITALS[i] for i in info.get("withheld", [])]
+            dropped = [HOSPITALS[i] for i in range(n_nodes)
+                       if i not in kept and HOSPITALS[i] not in withheld]
+            if info.get("screened"):
+                st.info("Masked: the server saw only sums over groups of hospitals, "
+                        f"{info['revealed']} sums in all, none of which isolates a "
+                        "hospital that stayed in.")
+            if withheld:
+                st.warning(f"{', '.join(withheld)} left out unblamed: it shared a "
+                           "group with the excluded hospital, so summing it in would "
+                           "have revealed its upload.")
+            if info and not info["screened"]:
+                st.warning("Masked screening needs at least 4 hospitals: with fewer, "
+                           "one of the two groups would be a single hospital and its "
+                           "\"group sum\" would be its own upload. The uploads were "
+                           "summed under masks without screening.")
+            elif dropped:
                 st.error(f"Screening excluded {', '.join(dropped)}: the model the other "
                          "hospitals trained says its labels are systematically "
                          "backwards. The rest were summed exactly.")
