@@ -348,10 +348,68 @@ def fig_reconstruction():
     _save(fig, "fig_reconstruction")
 
 
+def fig_secure_screening():
+    """E16: screening on masked uploads -- accuracy, liars, and what privacy costs."""
+    df = pd.read_csv(RESULTS / "e16_secure_screening.csv")
+    E12 = "E12 leave-one-out (server sees uploads)"
+    SELF = "Self-scored leave-one-out (masked)"
+    CC = "Cross-checked groups (masked)"
+    NOWH = "Cross-checked groups, no withholding (masked)"
+    five = df[(df.hospitals == 5) & (df.n_malicious > 0)]
+    cells = five[["split", "n_malicious"]].drop_duplicates().to_numpy()
+    bars = [(E12, False, THEIRS, "E12 (server sees every upload)"),
+            (CC, False, OURS, "Cross-checked, masked (ours)"),
+            (SELF, True, "crimson", "Self-scored, masked, attacker lies")]
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(10, 3.6),
+                                 gridspec_kw={"width_ratios": [2.2, 1]})
+    w = 0.27
+    for j, (name, lie, color, label) in enumerate(bars):
+        acc = [five[(five.split == s) & (five.n_malicious == k) & (five.screen == name)
+                    & (five.attacker_lies == lie)].acc.iloc[0] for s, k in cells]
+        x = [i + (j - 1) * w for i in range(len(cells))]
+        ax.bar(x, acc, w, color=color, label=label)
+        for xi, a in zip(x, acc):
+            ax.text(xi, a + 1.5, format(a, ".0f"), ha="center", fontsize=6)
+    ax.set_xticks(range(len(cells)))
+    ax.set_xticklabels([f"{s}\n{k} bad" for s, k in cells], fontsize=7)
+    ax.set_ylim(0, 125)
+    ax.set_yticks(range(0, 101, 20))
+    ax.set_ylabel("Test accuracy (%), mean of 5 seeds")
+    ax.legend(fontsize=6.5, loc="upper center", ncol=3, frameon=False)
+    caught = df[(df.screen == CC) & df.attacker_lies]
+    ax.set_title(f"5 hospitals. Lying attackers under cross-checking (5-10 hospitals): "
+                 f"caught in {int(caught.cheat_detected.sum())}/"
+                 f"{int(caught.runs.sum())} runs", fontsize=8.5)
+
+    att = df[(df.n_malicious > 0) & ~df.attacker_lies]
+    ns = sorted(att.hospitals.unique())
+    runs = [att[(att.hospitals == n) & (att.screen == CC)].runs.sum() for n in ns]
+    exp = [att[(att.hospitals == n) & (att.screen == NOWH)].honest_exposed.sum()
+           for n in ns]
+    wh = [att[(att.hospitals == n) & (att.screen == CC)].honest_withheld.sum()
+          for n in ns]
+    x = range(len(ns))
+    bx.bar([i - 0.2 for i in x], exp, 0.4, color="crimson",
+           label="honest exposed, no withholding")
+    bx.bar([i + 0.2 for i in x], wh, 0.4, color=OURS,
+           label="honest withheld instead (exposed: 0)")
+    for i in x:
+        bx.text(i - 0.2, exp[i] + 0.3, str(int(exp[i])), ha="center", fontsize=7)
+        bx.text(i + 0.2, wh[i] + 0.3, str(int(wh[i])), ha="center", fontsize=7)
+    bx.set_xticks(list(x))
+    bx.set_xticklabels([f"{n} hospitals\n({r} runs)" for n, r in zip(ns, runs)],
+                       fontsize=7)
+    bx.set_ylim(0, max(exp + wh) * 1.4 + 1)
+    bx.set_ylabel("Honest hospitals, total over runs")
+    bx.legend(fontsize=6.5)
+    bx.set_title("What privacy costs, runs with attackers", fontsize=8.5)
+    _save(fig, "fig_secure_screening")
+
+
 ALL = [fig2_accuracy_comparison, fig3_train_vs_validation, fig_cv_confidence,
        fig_federated_scaling, fig_mia_auc, fig_noniid, fig_poisoning,
        fig_crypto_overhead, fig_sequential, fig_preprocessing, fig_screening,
-       fig_reconstruction]
+       fig_reconstruction, fig_secure_screening]
 
 if __name__ == "__main__":
     for f in ALL:
