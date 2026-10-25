@@ -390,9 +390,9 @@ def e10_sequential():
 SPLITS = {"IID": None, "Dirichlet 0.5": 0.5, "Dirichlet 0.1": 0.1}
 
 
-def _parts(ytr, alpha, seed):
-    return (partition_iid(len(ytr), 5, seed=seed) if alpha is None
-            else partition_dirichlet(ytr, 5, alpha, seed=seed))
+def _parts(ytr, alpha, seed, n=5):
+    return (partition_iid(len(ytr), n, seed=seed) if alpha is None
+            else partition_dirichlet(ytr, n, alpha, seed=seed))
 
 
 def e11_preprocessing():
@@ -608,18 +608,18 @@ SCREENS = {"E12 leave-one-out (server sees uploads)": dict(screen=True),
 
 
 def _screen_run(job):
-    split, alpha, n_bad, s, name, lie = job
+    n_hosp, split, alpha, n_bad, s, name, lie = job
     Xtr, Xte, ytr, yte, _ = get_split()
-    parts, bad = _parts(ytr, alpha, s), set(range(n_bad))
+    parts, bad = _parts(ytr, alpha, s, n_hosp), set(range(n_bad))
     m, _ = federated_deep_elm_exact(parts, Xtr, ytr, poison=bad, mask_seed=s,
                                     liars=bad if lie else (), **SCREENS[name])
     info = getattr(m, "screen_info", {})
     aborted = m.beta is None
-    return {"split": split, "n_malicious": n_bad, "seed": s, "screen": name,
+    return {"hospitals": n_hosp, "split": split, "n_malicious": n_bad, "seed": s, "screen": name,
             "attacker_lies": lie,
             "acc": np.nan if aborted else (m.predict(Xte) == yte).mean() * 100,
             "cheat_detected": info.get("cheat_detected", False),
-            "honest_excluded": 0 if aborted else len(set(range(5)) - bad - set(m.kept)),
+            "honest_excluded": 0 if aborted else len(set(range(n_hosp)) - bad - set(m.kept)),
             "malicious_kept": 0 if aborted else len(bad & set(m.kept)),
             "honest_withheld": len(set(info.get("withheld", [])) - bad),
             "honest_exposed": len(set(info.get("exposed", [])) - bad),
@@ -631,19 +631,24 @@ def e16_secure_screening():
 
     Same splits, attackers and seeds as E12. Each attacker either reports its
     score honestly or lies (reports a positive score). E12 reads the uploads, so
-    lying does not apply to it.
+    lying does not apply to it. Run at 5 hospitals (as E12), and at 6 and 10:
+    groups of 3+ mean one drop can no longer isolate a partner. Dirichlet 0.1
+    over 10 hospitals is skipped: 2 classes at alpha 0.1 leave most hospitals
+    with under 4 patients, and partition_dirichlet finds no valid split.
     """
     print("E16  screening under secure aggregation")
-    jobs = [(split, alpha, n_bad, s, name, lie)
+    jobs = [(n_hosp, split, alpha, n_bad, s, name, lie) for n_hosp in (5, 6, 10)
             for split, alpha in SPLITS.items() for n_bad in (0, 1, 2)
             for s in list(SEEDS)[:5] for name in SCREENS
-            for lie in ((False, True) if n_bad and "masked" in name else (False,))]
+            for lie in ((False, True) if n_bad and "masked" in name else (False,))
+            if not (n_hosp == 10 and alpha == 0.1)]
     os.environ["OMP_NUM_THREADS"] = os.environ["OPENBLAS_NUM_THREADS"] = "1"
     os.environ["MKL_NUM_THREADS"] = "1"
     with ProcessPoolExecutor() as ex:
         raw = pd.DataFrame(list(ex.map(_screen_run, jobs)))
     save(raw, "e16_secure_screening_raw")
-    summ = (raw.groupby(["split", "n_malicious", "screen", "attacker_lies"], sort=False)
+    summ = (raw.groupby(["hospitals", "split", "n_malicious", "screen", "attacker_lies"],
+                        sort=False)
                .agg(acc=("acc", "mean"), acc_std=("acc", "std"),
                     cheat_detected=("cheat_detected", "sum"),
                     honest_excluded=("honest_excluded", "sum"),
