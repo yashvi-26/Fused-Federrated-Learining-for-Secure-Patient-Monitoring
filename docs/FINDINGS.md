@@ -275,7 +275,7 @@ alone. The sum over all 280 patients, which is all secure aggregation reveals, d
 not give the records back.
 
 So the uploads are private only under secure aggregation, and screening reads
-single uploads. Making screening work on masked sums is the first end-term task.
+single uploads. Improvement 7 makes screening work on masked sums.
 
 ## Improvement 2 - heterogeneity, which the paper names but never tests
 
@@ -395,9 +395,9 @@ attackers fell to 3.33%). This is the honest-majority assumption every robust ag
 it is per class, and skew breaks it sooner.
 
 Two further limits. Screening needs each hospital's `A_k, B_k` in the clear, and
-secure aggregation hides exactly those -- running both at once is open work (the
-same tension Byzantine-resilient secure aggregation, e.g. So, Güler & Avestimehr,
-*IEEE JSAC* 2021, addresses). And an adaptive attacker who flips just under half of
+secure aggregation hides exactly those (the same tension Byzantine-resilient secure
+aggregation, e.g. So, Güler & Avestimehr, *IEEE JSAC* 2021, addresses); Improvement
+7 runs both at once. And an adaptive attacker who flips just under half of
 their labels keeps `agree_k` positive; we tested whole-site flips only.
 
 Real-world reading: a site whose outcome column is coded the opposite way round is
@@ -430,6 +430,102 @@ vs median imputation, not federation, and we do not claim it as an improvement.
 The headline 98.33% elsewhere keeps the pooled pipeline so it stays comparable with
 the paper.
 
+## Improvement 7 - screening that never sees a single upload
+
+Improvement 5 reads each hospital's `A_k, B_k`; Limitation 1 shows those give the
+records away. The two obvious fixes fail, and E16 measures both failures:
+
+* **Leave-one-out sums under masking.** The server then holds `A` and `A - A_k`
+  and subtracts. Any two revealed sums over sets that differ by one hospital expose
+  it -- the rule every design here is checked against.
+* **Each hospital scores itself.** After masked aggregation the totals can be
+  broadcast, and hospital k knows its own statistics, so it can compute its exact
+  leave-one-out score locally. But nothing binds the report to the upload.
+
+`cross_checked_screen` in `src/secure_screen.py` makes the score **linear in the
+hospital's own upload**. A broadcast seed splits the hospitals into two groups; each
+group is summed under pairwise masks, so the server learns only the two group sums.
+Hospital k is scored against the *other* group's model and reports
+
+    r_k = <beta_other, B_k>
+
+Because `r_k` is linear in `B_k`, a group's honest reports must add up to
+`<beta_other, B_group>`, which the server computes from a sum it already holds. A
+hospital that inflates its score breaks that sum. The lie is detected, not trusted,
+and the round is aborted (naming the liar would need sums over smaller sets, which
+would expose honest hospitals). Then the loop of Improvement 5: drop the most
+negative judgeable hospital, re-sum its group, repeat.
+
+Two pieces had to be got right:
+
+* **Exact masking.** Float masks (`crypto.pairwise_masks`) cancel to about 1e-10,
+  and the ridge solves amplify that into 3.5e-3 on `beta`. `masked_sum` masks as
+  SecAgg does, in integers mod 2^320 over an exact 2^200 fixed-point encoding: the
+  masks cancel exactly and each masked upload is uniformly random. The honest masked
+  run equals the plain one, asserted in the module's self-check.
+* **An exposure audit, not an assumption.** Every run records the sets the server
+  holds sums over, and a rank test asks whether any kept hospital's indicator vector
+  lies in their span. If it does, the server can solve for that hospital. This
+  happens: if the attacker shares a group with one honest hospital, dropping it
+  re-sums the group as that one hospital. So by default a hospital that a drop would
+  expose is **withheld** -- left out of the model, unblamed -- rather than exposed.
+  Fewer than 4 hospitals cannot be split into two groups of two, so then the uploads
+  are summed under masks without screening.
+
+E16, same splits, attackers and seeds as E12 (5 per cell), plus 6 and 10 hospitals
+(`results/e16_secure_screening.csv`; Dirichlet 0.1 over 10 hospitals has no valid
+split and is skipped). Accuracy with the attacker reporting honestly:
+
+| Split | Bad | 5: E12 | 5: **masked** | 6: E12 | 6: **masked** | 10: E12 | 10: **masked** |
+|---|---|---|---|---|---|---|---|
+| IID | 1 | 96.50 | 96.33 | 96.67 | 96.67 | 96.83 | 96.83 |
+| IID | 2 | 96.00 | 92.50 | 95.83 | 95.33 | 96.50 | 96.50 |
+| Dirichlet 0.5 | 1 | 95.67 | 81.00 | 96.83 | 96.83 | 97.50 | 97.50 |
+| Dirichlet 0.5 | 2 | 48.67 | 52.33 | 60.33 | **83.00** | 96.67 | 94.50 |
+| Dirichlet 0.1 | 1 | 92.67 | 92.67 | 88.67 | 87.50 | -- | -- |
+| Dirichlet 0.1 | 2 | 61.00 | 67.00 | 62.33 | 57.50 | -- | -- |
+
+With no attacker, masked screening keeps the exact 98.33% in 39 of 40 runs (one
+honest hospital dropped at 5 hospitals, Dirichlet 0.1).
+
+What holds:
+
+* **Lies are caught every time**: 80 of 80 runs in which the attacker reports a
+  positive score, at 5, 6 and 10 hospitals. Self-scoring catches none, and is worse
+  than no defence: its liars' contamination gets honest hospitals dropped instead.
+  With 2 liars of 5 on an even split, accuracy falls to **6.5%**.
+* **Nobody is ever exposed** with withholding on: 0 honest exposures in all 200
+  runs with it. Without withholding, 14 (5 hospitals) and 11 (6 hospitals) honest
+  hospitals were exposed over 30 attacked runs each.
+* **At 10 hospitals privacy costs nothing**: no hospital withheld, none exposed,
+  accuracy equal to E12 everywhere except one cell (94.50 vs 96.67).
+
+What does not, stated plainly:
+
+* **Small federations pay.** The reference is half the federation, not n-1
+  hospitals, so at 5 hospitals under skew it is weaker (Dirichlet 0.5, one attacker:
+  81.00 vs 95.67), and withholding costs data (IID, two attackers: 92.50 vs 96.00).
+  The rule the data shows: a group needs more members than attackers plus one. At 6
+  hospitals one attacker costs nothing; two in the same group of three still leave
+  the third member withheld.
+* **The server learns more than one total**: the two group sums, the group sums after
+  each drop (so a dropped hospital's own statistics leak), and one score, size and
+  class count per hospital. All of this is final-round statistics only; the three
+  autoencoder rounds stay masked totals. A final-round upload is far weaker than the
+  first-round one E13 inverts: `Z'Z` and `Z'T` give 528 + 64 equations for the
+  56 x 32 = 1,792 unknown deep features of a hospital, and `Z'Z` fixes `Z` only up
+  to a rotation. It still reveals per-class feature sums, which is why withholding
+  stays on.
+* **Colluders can trade score.** Two liars in one group can shift score between them
+  without breaking the sum; one of them must then go negative and be dropped.
+
+One result in the other direction: at 6 hospitals, Dirichlet 0.5, two attackers,
+masked screening reaches **83.00 against E12's 60.33**. E12 judges each attacker
+with a model that still contains the other one; the other group's model can be
+clean.
+
+![Screening on masked uploads](../results/fig_secure_screening.png)
+
 ## Prior art we build on
 
 Summing `H'H` and `H'T` across machines is not new: ELM* (Xin et al., *World Wide
@@ -453,6 +549,7 @@ the paper's weight averaging.
 | Federated and accurate | Achievable, but not by weight averaging: exact sufficient-statistic aggregation gives **98.33%**, invariant to partition, in 4 rounds |
 | Unexpected institutions are "ruled out" | Never specified. Our leave-one-out screening: 68.83% -> 96.00% with 2 of 5 poisoned, no false alarms -- while honest hospitals hold the majority |
 | Each node preprocesses independently | Costs 14.5 points under skew. Summed statistics make preprocessing exact and free |
+| Encryption and SMPC protect the uploads | Under exact federation a single upload gives records away (E13). Cross-checked screening runs on masked sums: lies caught 80/80, nobody exposed, equal to unmasked screening at 10 hospitals |
 
 ### What holds up
 

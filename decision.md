@@ -119,18 +119,29 @@ against E12.
   honest secure run equals the plain one again.
 
 ### Week 2 tasks
-- [ ] Figure (`fig_secure_screening.png`): accuracy and honest exposed/withheld per
-      screen, with the liar rows as "caught" markers.
-- [ ] FINDINGS.md section "Limitation 1, revisited"; deck slide update; the demo's
-      poisoned-hospital toggle gets a "secure screening" option.
-- [ ] Try one fix for the skew loss: more hospitals. With 6 or more, groups of 3 or
-      more mean one drop never isolates a partner. Re-run E16 at 6 and 10 hospitals and
-      see if withholding stops costing anything.
-- [ ] Open question to settle: does the final-round exposure matter as much as the
-      first-round one? E13 attacked the first layer only. If time allows, run the
-      inversion on a final-round upload.
-- [ ] Decision recorded below: does cross-checked screening replace E12 in the demo, or
-      stay as an alternative with its cost stated?
+- [x] E16 extended to 6 and 10 hospitals (Dirichlet 0.1 over 10 skipped: no split
+      with 4+ patients per hospital exists).
+- [x] Figure `results/fig_secure_screening.png`.
+- [x] FINDINGS.md "Improvement 7"; Limitation 1 and Improvement 5 now point to it;
+      summary table row added.
+- [x] Demo: "Mask uploads while screening" option, with messages for withheld
+      hospitals and for fewer than 4 hospitals. 4 new end-to-end tests.
+- [x] Guard found while wiring the demo: with 2-3 hospitals a group of one would
+      publish its own upload. Below 4 hospitals: one masked sum, no screening.
+- [x] Final-round exposure settled by counting, not by experiment: 592 equations for
+      1,792 unknowns, and `Z'Z` fixes `Z` only up to rotation, so it is far weaker
+      than the first-round leak in E13. Withholding stays on (per-class sums leak).
+- [ ] Deck: deferred to the final weeks (see decision log).
+
+### Week 2 results (E16 at 5, 6, 10 hospitals)
+- Lies caught in 80/80 runs at every size; self-scoring catches 0.
+- With withholding, 0 honest exposures in 200 runs.
+- **10 hospitals: privacy costs nothing**: 0 withheld, 0 exposed, equal to E12 in
+  every cell but one (Dirichlet 0.5, two attackers: 94.50 vs 96.67).
+- 6 hospitals: one attacker costs nothing; two in the same group of three still
+  withhold the third member. Rule: group size > attackers + 1.
+- 6 hospitals, Dirichlet 0.5, two attackers: masked **83.00 vs E12 60.33**. E12's
+  leave-one-out model still contains the other attacker; the other group can be clean.
 
 **Done when:** screening runs on masked uploads with a measured detection rate, or
 there is a clear negative result saying where and why it fails.
@@ -251,4 +262,6 @@ plus the rule-aware attacker's undetected damage.
 | 21 Oct | Secure sums use integer masks mod 2^320 over an exact 2^200 fixed-point encoding, not float masks | Float masks broke exactness (beta off by 3.5e-3); integer masking is what SecAgg does, and it is exact and uniformly hiding |
 | 21 Oct | Default policy is withholding: an honest hospital whose sum a drop would isolate is left out, not exposed | Privacy is the point of this block; the cost (data lost, ~3.5 points in the worst row) is measured and stated |
 | 21 Oct | A detected lie aborts the round instead of guessing the liar | Finding the liar needs sums over smaller sets, which would expose honest hospitals |
+| 21 Oct | Fewer than 4 hospitals: masked sum without screening | Two groups of two is the minimum; a group of one publishes its upload |
+| 21 Oct | Deck changes wait for the final weeks | `build_ppt.py` is the mid-term deck; the end-term deck is rebuilt once, from all four blocks |
 | 21 Oct | Network layer on stdlib `multiprocessing.connection`, not Flower | One-shot sufficient statistics do not fit Flower's FedAvg loop; no new dependency |
