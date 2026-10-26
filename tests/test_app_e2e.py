@@ -442,14 +442,18 @@ def test_bedside_warning_clears_after_clean_retrain(page):
     expect(p.get_by_text("Predictions here are unreliable")).to_have_count(0)
 
 
-def test_cannot_overrule_message_on_skew(page):
-    """3 hospitals, severe skew: Hospital A holds all CKD cases, so nobody may judge it."""
+def test_skewed_attacker_is_still_judged(page):
+    """3 hospitals, severe skew: Hospital A holds all 174 CKD cases. Flipped, it
+    reports 174 healthy ones, which the others hold plenty of, so it is judged and
+    excluded (37.50% unscreened -> 77.50%; nobody else holds CKD cases)."""
     p = tab(page, "Federated round")
     set_slider(p, "Hospital nodes", 2, "ArrowLeft")
     set_slider(p, "Data distribution", 2, "ArrowRight")
     click(p, "uploads flipped labels")
     train(p)
-    expect(p.get_by_text("holds nearly all of one class")).to_be_visible()
+    expect(p.get_by_text("Screening excluded Hospital A")).to_be_visible()
+    expect(metric(p, "Validation accuracy")).to_have_text("77.50%")
+    expect(p.get_by_text("could not overrule")).to_have_count(0)
 
 
 def test_reload_resets_session(page):
