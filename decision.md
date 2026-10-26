@@ -158,23 +158,47 @@ missing most of `ca`, `thal` and `slope`. That is real heterogeneity, not a simu
 Dirichlet split.
 
 ### Week 3
-- [ ] Download the four `processed.*.data` files into `data/heart/` and record their
-      SHA-256 in this file. Loader in `src/data.py` (`load_heart()` returns X, y, site).
-      Target: `num > 0` -> 1.
-- [ ] Per-site table: size, positive rate, missing rate per feature (it goes in the
-      report as "how different are the hospitals").
-- [ ] Federated preprocessing (E11 code path, `preprocess_federated`) on the real sites.
-      Decision to record: drop `ca`/`thal` or impute them federatedly. Run both and report.
-- [ ] Self-check: federated preprocessing == pooled preprocessing on these files.
+- [x] Downloaded into `data/heart/` from
+      `archive.ics.uci.edu/ml/machine-learning-databases/heart-disease/` on 22 Oct.
+      SHA-256:
+      - `processed.cleveland.data` a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8
+      - `processed.hungarian.data` d1ad108f785768cd3d7e82dc522e6f5a61eea93cccfb3a46ee8076f73fc3d796
+      - `processed.switzerland.data` 834a405ccf5b66ab4056bb77794adc8df0b7125186454c0a1d002d33c6c3b314
+      - `processed.va.data` e7c93d8d0d2acdadfa4c5e8de768e2191e7f618b952e29623f1f0d5949ff6b8f
+      - `heart-disease.names` ec7ed5aa4ed8321097808f47b836301c2a0c36f3bb09c40b8b43b622363e6b61
+- [x] `load_heart()` in `src/data.py`: 920 patients, 22 columns after one-hot of
+      `cp`, `restecg`, `slope`, `thal` (a missing code stays missing in every
+      indicator). `chol` and `trestbps` of 0 are missing codes: Switzerland records
+      every cholesterol as 0.
+- [x] Per-site profile, `results/e17_heart_sites.csv`: positive rate 36.1% (Hungary)
+      to 93.5% (Switzerland); `ca` missing at 96-99% of 3 sites, `thal` at 42-90%,
+      `chol` at 100% of Switzerland. Only Cleveland is nearly complete.
+- [x] Federated preprocessing takes column lists (`num`, `cat`; CKD defaults
+      unchanged); self-check: per-site sums == pooled fit on the heart data.
+- [x] Drop or impute, decided by E17 (`results/e17_heart_features.csv`): imputing
+      `ca`/`thal` wins on a pooled 70/30 split (78.99 vs 77.10) and loses on the one
+      hospital that records them (test on Cleveland: 70.33 +/- 8.68 vs 74.55 +/- 1.78).
+      Dropping `ca`, `thal`, `slope`, `chol` (14 features) gives the best mean
+      balanced accuracy over the 4 held-out sites (71.6 vs 70.6 imputed) and the
+      lowest spread.
+
+Week 3 finding worth a slide: leave-one-site-out is already in E17 (pulled forward
+from week 4, because only it can show the shortcut). A new hospital costs accuracy,
+and mostly through base rate: tested on VA Long Beach (74.5% positive) the model
+catches 89.6% of the sick but clears only 35.1% of the healthy.
 
 ### Week 4
-- [ ] E17: centralised vs local-only vs exact federated, per site. Plus
-      **leave-one-site-out**: train on 3 sites, test on the 4th. This is the
-      external-validation question the mid-term Q/A prep could not answer.
-- [ ] E18: screening on real sites. First with no attacker (does an honest but
+- [ ] E18: per site, each hospital alone vs exact federation over all 4 (14 features).
+      Does federation help the small, skewed sites (Switzerland, 123 patients, 93.5%
+      positive) on their own patients? Leave-one-site-out is done (E17).
+- [ ] Base-rate shift: VA specificity 35%. Try the cheapest fix, a per-site decision
+      threshold set from the site's own positive rate (one number each hospital knows
+      locally), and measure whether it closes the gap.
+- [ ] E19: screening on real sites. First with no attacker (does an honest but
       different site such as Switzerland get dropped? That is the real false-positive
-      risk), then with one site poisoned. Both plain LOO and cross-checked groups.
-- [ ] Figure + FINDINGS.md section; update the demo to offer the heart data set.
+      risk), then with one site poisoned. Plain LOO and cross-checked (4 sites = two
+      groups of 2, so withholding will bite: worth stating).
+- [ ] Figure + FINDINGS.md section; the demo offers the heart data set.
 
 **Done when:** exact federation, screening and federated preprocessing are re-run on
 the real sites, with the per-site results in CSVs.
@@ -264,4 +288,6 @@ plus the rule-aware attacker's undetected damage.
 | 21 Oct | A detected lie aborts the round instead of guessing the liar | Finding the liar needs sums over smaller sets, which would expose honest hospitals |
 | 21 Oct | Fewer than 4 hospitals: masked sum without screening | Two groups of two is the minimum; a group of one publishes its upload |
 | 21 Oct | Deck changes wait for the final weeks | `build_ppt.py` is the mid-term deck; the end-term deck is rebuilt once, from all four blocks |
+| 22 Oct | Heart experiments use 14 features (drop `ca`, `thal`, `slope`, `chol`) | Imputed as a constant at sites that never record them, they help a pooled split and hurt the one site that records them (E17) |
+| 22 Oct | Leave-one-site-out pulled into week 3 | A pooled split cannot show a site shortcut; only an unseen hospital can |
 | 21 Oct | Network layer on stdlib `multiprocessing.connection`, not Flower | One-shot sufficient statistics do not fit Flower's FedAvg loop; no new dependency |

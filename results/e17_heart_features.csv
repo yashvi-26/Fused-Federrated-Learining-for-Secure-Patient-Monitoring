@@ -1,0 +1,16 @@
+evaluation,features,n_features,acc,acc_std,balanced_acc,sensitivity,specificity,majority_acc
+pooled 70/30,"all 22 (impute ca, thal)",22,78.99,1.87,78.16,85.75,70.57,55.43
+test on Cleveland,"all 22 (impute ca, thal)",22,70.33,8.68,70.89,77.63,64.15,45.87
+test on Hungary,"all 22 (impute ca, thal)",22,79.08,2.16,81.26,89.06,73.46,36.05
+test on Switzerland,"all 22 (impute ca, thal)",22,74.72,4.19,67.87,75.74,60.0,6.5
+test on VA Long Beach,"all 22 (impute ca, thal)",22,74.55,2.36,62.35,87.25,37.45,25.5
+pooled 70/30,"drop ca, thal",18,77.54,2.31,77.08,81.31,72.85,55.43
+test on Cleveland,"drop ca, thal",18,73.3,4.83,74.18,84.89,63.48,45.87
+test on Hungary,"drop ca, thal",18,79.22,2.98,80.81,86.51,75.11,36.05
+test on Switzerland,"drop ca, thal",18,72.6,5.3,66.16,73.57,58.75,6.5
+test on VA Long Beach,"drop ca, thal",18,73.9,3.53,62.11,86.17,38.04,25.5
+pooled 70/30,"drop ca, thal, slope, chol",14,77.1,2.07,76.46,82.35,70.57,55.43
+test on Cleveland,"drop ca, thal, slope, chol",14,74.55,1.78,75.15,82.37,67.93,45.87
+test on Hungary,"drop ca, thal, slope, chol",14,78.67,1.39,80.34,86.32,74.36,36.05
+test on Switzerland,"drop ca, thal, slope, chol",14,72.76,3.72,68.57,73.39,63.75,6.5
+test on VA Long Beach,"drop ca, thal, slope, chol",14,75.7,2.37,62.35,89.6,35.1,25.5

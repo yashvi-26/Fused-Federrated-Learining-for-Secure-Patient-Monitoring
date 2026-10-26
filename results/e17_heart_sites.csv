@@ -1,0 +1,5 @@
+site,patients,positive_pct,missing_pct_age,missing_pct_sex,missing_pct_trestbps,missing_pct_chol,missing_pct_fbs,missing_pct_thalach,missing_pct_exang,missing_pct_oldpeak,missing_pct_ca,missing_pct_cp,missing_pct_restecg,missing_pct_slope,missing_pct_thal
+Cleveland,303,45.9,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.3,0.0,0.0,0.0,0.7
+Hungary,294,36.1,0.0,0.0,0.3,7.8,2.7,0.3,0.3,0.0,99.0,0.0,0.3,64.6,90.5
+Switzerland,123,93.5,0.0,0.0,1.6,100.0,61.0,0.8,0.8,4.9,95.9,0.0,0.8,13.8,42.3
+VA Long Beach,200,74.5,0.0,0.0,28.5,28.0,3.5,26.5,26.5,28.0,99.0,0.0,0.0,51.0,83.0

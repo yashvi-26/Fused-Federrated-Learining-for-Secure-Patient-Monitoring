@@ -18,7 +18,7 @@ from sklearn.model_selection import train_test_split, StratifiedKFold
 
 from .data import (load_ckd, preprocess, preprocess_federated, client_summary,
                    combine_summaries, apply_transform, partition_iid,
-                   partition_dirichlet)
+                   partition_dirichlet, load_heart, HEART_SITES, HEART_ONEHOT)
 from .rtsdelm import DELM, DeepELM_AE, OSELM, make_variant_b, HIDDEN
 from .metrics import all_metrics
 from .fl import (federated_elm, federated_elm_exact,
@@ -660,10 +660,86 @@ def e16_secure_screening():
     return save(summ, "e16_secure_screening")
 
 
+HEART_FEATURES = {
+    "all 22 (impute ca, thal)": [],
+    "drop ca, thal": ["ca", "thal_"],
+    "drop ca, thal, slope, chol": ["ca", "thal_", "slope_", "chol"],
+}
+
+
+def _heart_eval(X, y, site, train_sites, test_mask, model_seed):
+    """Exact federation over the training sites, preprocessing from site sums."""
+    tr = np.flatnonzero(~test_mask)
+    parts = [np.flatnonzero(site.to_numpy()[tr] == s) for s in train_sites]
+    parts = [p for p in parts if len(p)]
+    cols = list(X.columns)
+    Xa, Xb, _ = preprocess_federated(X.iloc[tr], X[test_mask], parts, cols, [])
+    m, _ = federated_deep_elm_exact(parts, Xa, y[tr], seed=model_seed)
+    r = all_metrics(y[test_mask], m.predict(Xb))
+    return {"acc": r["accuracy"], "sensitivity": r["sensitivity"],
+            "specificity": r["specificity"],
+            "balanced_acc": (r["sensitivity"] + r["specificity"]) / 2}
+
+
+def e17_heart_sites():
+    """UCI Heart Disease, 4 real hospitals: how different they are, and which
+    features survive when 3 of 4 sites never record `ca` (decision.md wk 3).
+
+    Two evaluations. A stratified 70/30 split of the pooled patients, trained as
+    exact federation over the 4 sites (equal to pooling). And leave-one-site-out:
+    train on 3 hospitals, test on the 4th -- the only view in which a feature that
+    is imputed as a constant at some sites can betray "which hospital" instead of
+    "which patient". Majority class of the training sites is the floor to beat.
+    """
+    print("E17  heart disease: sites and feature sets")
+    X, y, site = load_heart()
+    y = y.to_numpy()
+    base = [c for c in X.columns if "_" not in c] + \
+           [c + "_" + str(v[0]) for c, v in HEART_ONEHOT.items()]
+    prof = pd.DataFrame({"patients": site.value_counts(sort=False),
+                         "positive_pct": pd.Series(y).groupby(site.to_numpy()).mean() * 100})
+    miss = X[base].isna().groupby(site.to_numpy()).mean() * 100
+    miss.columns = ["missing_pct_" + c.split("_")[0] for c in base]
+    save(prof.join(miss).round(1).reindex(list(HEART_SITES)).rename_axis("site")
+         .reset_index(), "e17_heart_sites")
+
+    rows = []
+    for fname, drop in HEART_FEATURES.items():
+        Xf = X[[c for c in X.columns if not any(c == d or (d.endswith("_") and
+                                                         c.startswith(d)) for d in drop)]]
+        for s in list(SEEDS)[:5]:
+            idx = np.arange(len(y))
+            _, te = train_test_split(idx, test_size=0.30, random_state=s, stratify=y)
+            mask = np.isin(idx, te)
+            rows.append({"features": fname, "n_features": Xf.shape[1],
+                         "evaluation": "pooled 70/30", "seed": s,
+                         "majority_acc": (y[mask] == np.bincount(y[~mask]).argmax()).mean() * 100,
+                         **_heart_eval(Xf, y, site, list(HEART_SITES), mask, s)})
+        for held in HEART_SITES:
+            mask = (site == held).to_numpy()
+            train_sites = [x for x in HEART_SITES if x != held]
+            for s in SEEDS:
+                rows.append({"features": fname, "n_features": Xf.shape[1],
+                             "evaluation": "test on " + held, "seed": s,
+                             "majority_acc": (y[mask] == np.bincount(y[~mask]).argmax()).mean() * 100,
+                             **_heart_eval(Xf, y, site, train_sites, mask, s)})
+    raw = pd.DataFrame(rows)
+    save(raw, "e17_heart_features_raw")
+    summ = (raw.groupby(["evaluation", "features"], sort=False)
+               .agg(n_features=("n_features", "first"),
+                    acc=("acc", "mean"), acc_std=("acc", "std"),
+                    balanced_acc=("balanced_acc", "mean"),
+                    sensitivity=("sensitivity", "mean"),
+                    specificity=("specificity", "mean"),
+                    majority_acc=("majority_acc", "mean"))
+               .round(2).reset_index())
+    return save(summ, "e17_heart_features")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
        e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox,
-       e15_hardware, e16_secure_screening]
+       e15_hardware, e16_secure_screening, e17_heart_sites]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
