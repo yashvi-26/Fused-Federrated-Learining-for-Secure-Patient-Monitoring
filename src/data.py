@@ -65,6 +65,47 @@ def load_ckd(path=ARFF):
     return X, y
 
 
+# ------------------------------------------- UCI Heart Disease, 4 real sites
+#
+# Collected at four real hospitals (Janosi et al., UCI id 45): the sites differ
+# in case mix AND in what they record, so a split by site is real
+# heterogeneity, not a simulated Dirichlet one. SHA-256 of each file is in
+# decision.md (weeks 3-4).
+
+HEART = ROOT / "data" / "heart"
+HEART_SITES = {"Cleveland": "processed.cleveland.data",
+               "Hungary": "processed.hungarian.data",
+               "Switzerland": "processed.switzerland.data",
+               "VA Long Beach": "processed.va.data"}
+HEART_COLUMNS = ["age", "sex", "cp", "trestbps", "chol", "fbs", "restecg",
+                 "thalach", "exang", "oldpeak", "slope", "ca", "thal", "num"]
+# Unordered codes, one-hot encoded; a missing code stays missing in every
+# indicator, so imputation fills it later instead of reading it as "no".
+HEART_ONEHOT = {"cp": [1, 2, 3, 4], "restecg": [0, 1, 2], "slope": [1, 2, 3],
+                "thal": [3, 6, 7]}
+
+
+def load_heart():
+    """Return (X, y, site): X all-numeric with NaN for missing, y = num > 0.
+
+    chol and trestbps of 0 are missing-value codes, not measurements:
+    Switzerland records every cholesterol as 0.
+    """
+    frames = []
+    for site, f in HEART_SITES.items():
+        df = pd.read_csv(HEART / f, header=None, names=HEART_COLUMNS, na_values="?")
+        df["site"] = site
+        frames.append(df)
+    df = pd.concat(frames, ignore_index=True)
+    df[["chol", "trestbps"]] = df[["chol", "trestbps"]].replace(0, np.nan)
+    for c, codes in HEART_ONEHOT.items():
+        for v in codes:
+            df[f"{c}_{v}"] = np.where(df[c].isna(), np.nan, (df[c] == v).astype(float))
+    y = (df["num"] > 0).astype(int)
+    X = df.drop(columns=list(HEART_ONEHOT) + ["num", "site"])
+    return X, y, df["site"]
+
+
 def preprocess(X_train, X_test):
     """Impute (median / mode, fitted on TRAIN only), binary-encode, standardise.
 
@@ -102,13 +143,13 @@ def preprocess(X_train, X_test):
 # and the server combines them exactly. Mean imputation replaces the median,
 # because a median is not a sum.
 
-def client_summary(df):
+def client_summary(df, num=NUMERIC, cat=CATEGORICAL):
     """Hospital-side: per-column counts and sums. No record leaves the node."""
-    num = df[NUMERIC]
-    return {"n": len(df), "count": num.notna().sum(), "s1": num.sum(),
-            "s2": (num ** 2).sum(),
+    v = df[num]
+    return {"n": len(df), "count": v.notna().sum(), "s1": v.sum(),
+            "s2": (v ** 2).sum(),
             "cat": {c: (int((df[c] == POSITIVE_LEVEL[c]).sum()),
-                        int(df[c].notna().sum())) for c in CATEGORICAL}}
+                        int(df[c].notna().sum())) for c in cat}}
 
 
 def combine_summaries(summaries):
@@ -123,7 +164,7 @@ def combine_summaries(summaries):
     mu = S1 / n
     sd = np.sqrt((S2 - n * mu ** 2) / (n - 1)).replace(0, 1.0)
     cat_fill = {}
-    for c in CATEGORICAL:
+    for c in summaries[0]["cat"]:
         pos = sum(s["cat"][c][0] for s in summaries)
         seen = sum(s["cat"][c][1] for s in summaries)
         cat_fill[c] = POSITIVE_LEVEL[c] if 2 * pos > seen else "__other__"
@@ -132,18 +173,24 @@ def combine_summaries(summaries):
 
 def apply_transform(df, params):
     fill, mu, sd, cat_fill = params
+    num, cat = list(fill.index), list(cat_fill)
     d = df.copy()
-    d[NUMERIC] = (d[NUMERIC].fillna(fill) - mu) / sd
-    for c in CATEGORICAL:
+    d[num] = (d[num].fillna(fill) - mu) / sd
+    for c in cat:
         d[c] = (d[c].fillna(cat_fill[c]) == POSITIVE_LEVEL[c]).astype(float)
-    return d[NUMERIC + CATEGORICAL].to_numpy(float)
+    return d[num + cat].to_numpy(float)
 
 
-def preprocess_federated(X_train, X_test, parts):
-    """Same output as preprocess(), but built from per-hospital sums only."""
-    params = combine_summaries([client_summary(X_train.iloc[p]) for p in parts])
+def preprocess_federated(X_train, X_test, parts, num=NUMERIC, cat=CATEGORICAL):
+    """Same output as preprocess(), but built from per-hospital sums only.
+
+    num/cat default to the CKD columns; load_heart() data is all-numeric, so it
+    passes num=list(X.columns), cat=[].
+    """
+    params = combine_summaries([client_summary(X_train.iloc[p], num, cat)
+                                for p in parts])
     return (apply_transform(X_train, params), apply_transform(X_test, params),
-            NUMERIC + CATEGORICAL)
+            list(num) + list(cat))
 
 
 def partition_iid(n, n_clients, seed=42):
@@ -203,7 +250,22 @@ if __name__ == "__main__":
         assert np.allclose(Fb, apply_transform(Xte_df, pooled), atol=1e-10)
     assert not np.isnan(Fa).any()
 
+    # Heart Disease: 920 patients at 4 real sites; site split is federated.
+    H, hy, site = load_heart()
+    assert H.shape == (920, 22) and int(hy.sum()) == 509, (H.shape, hy.sum())
+    assert site.value_counts().to_dict() == {"Cleveland": 303, "Hungary": 294,
+                                             "VA Long Beach": 200, "Switzerland": 123}
+    assert H.loc[site == "Switzerland", "chol"].isna().all(), "chol 0 = missing"
+    sites = [np.flatnonzero(site == s) for s in HEART_SITES]
+    cols = list(H.columns)
+    Fh, _, _ = preprocess_federated(H, H, sites, cols, [])
+    pooled_h = combine_summaries([client_summary(H, cols, [])])
+    assert np.allclose(Fh, apply_transform(H, pooled_h), atol=1e-10)
+    assert not np.isnan(Fh).any()
+
     print(f"OK  400 rows, 24 features, class 250 ckd / 150 notckd")
+    print(f"OK  heart: 920 patients at 4 sites; per-site federated "
+          f"preprocessing == pooled fit")
     print(f"OK  federated preprocessing from per-hospital sums == pooled fit "
           f"(IID and Dirichlet splits)")
     print(f"    train {Xtr.shape} test {Xte.shape}")
