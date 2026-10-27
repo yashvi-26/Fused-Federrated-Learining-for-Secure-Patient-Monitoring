@@ -1,0 +1,13 @@
+site,model,acc,acc_std,balanced_acc,sensitivity,specificity,test_patients
+Cleveland,alone,74.95,5.73,74.49,68.57,80.41,91
+Cleveland,federated,78.9,3.05,78.74,76.67,80.82,91
+Cleveland,federated + site threshold,80.0,1.63,79.76,76.67,82.86,91
+Hungary,alone,79.55,4.23,77.18,68.75,85.61,89
+Hungary,federated,79.78,3.55,79.28,77.5,81.05,89
+Hungary,federated + site threshold,79.55,3.5,78.0,72.5,83.51,89
+Switzerland,alone,90.27,4.52,66.57,93.14,40.0,37
+Switzerland,federated,80.54,11.21,70.86,81.71,60.0,37
+Switzerland,federated + site threshold,90.81,6.22,66.86,93.71,40.0,37
+VA Long Beach,alone,73.67,2.17,58.44,88.89,28.0,60
+VA Long Beach,federated,76.33,4.15,59.33,93.33,25.33,60
+VA Long Beach,federated + site threshold,75.67,6.3,64.22,87.11,41.33,60

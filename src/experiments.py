@@ -667,6 +667,22 @@ HEART_FEATURES = {
 }
 
 
+HEART_KEEP = "drop ca, thal, slope, chol"      # chosen by E17, decision.md 22 Oct
+
+
+def _heart_cols(X, drop):
+    """X without the dropped columns; a name ending in '_' drops a one-hot group."""
+    return X[[c for c in X.columns if not any(
+        c == d or (d.endswith("_") and c.startswith(d)) for d in drop)]]
+
+
+def _rates(y, pred):
+    r = all_metrics(y, pred)
+    return {"acc": r["accuracy"], "sensitivity": r["sensitivity"],
+            "specificity": r["specificity"],
+            "balanced_acc": (r["sensitivity"] + r["specificity"]) / 2}
+
+
 def _heart_eval(X, y, site, train_sites, test_mask, model_seed):
     """Exact federation over the training sites, preprocessing from site sums."""
     tr = np.flatnonzero(~test_mask)
@@ -675,10 +691,7 @@ def _heart_eval(X, y, site, train_sites, test_mask, model_seed):
     cols = list(X.columns)
     Xa, Xb, _ = preprocess_federated(X.iloc[tr], X[test_mask], parts, cols, [])
     m, _ = federated_deep_elm_exact(parts, Xa, y[tr], seed=model_seed)
-    r = all_metrics(y[test_mask], m.predict(Xb))
-    return {"acc": r["accuracy"], "sensitivity": r["sensitivity"],
-            "specificity": r["specificity"],
-            "balanced_acc": (r["sensitivity"] + r["specificity"]) / 2}
+    return _rates(y[test_mask], m.predict(Xb))
 
 
 def e17_heart_sites():
@@ -705,8 +718,7 @@ def e17_heart_sites():
 
     rows = []
     for fname, drop in HEART_FEATURES.items():
-        Xf = X[[c for c in X.columns if not any(c == d or (d.endswith("_") and
-                                                         c.startswith(d)) for d in drop)]]
+        Xf = _heart_cols(X, drop)
         for s in list(SEEDS)[:5]:
             idx = np.arange(len(y))
             _, te = train_test_split(idx, test_size=0.30, random_state=s, stratify=y)
@@ -736,10 +748,68 @@ def e17_heart_sites():
     return save(summ, "e17_heart_features")
 
 
+def _score(m, X):
+    d = m.decision(X)
+    return d[:, 1] - d[:, 0]
+
+
+def e18_heart_federation():
+    """Does a hospital gain from federating with the other three, on its OWN
+    patients? Per site, 70/30 split of that site's patients, 5 seeds:
+
+      * alone: the site trains on its own 70% (its own preprocessing too)
+      * federated: exact federation over all four sites' 70%
+      * federated + site threshold: same model, but each site moves the decision
+        cut-off so the share it calls positive on its own training patients
+        equals its own positive rate -- one number it knows locally, nothing
+        shared. Aimed at the base-rate gap E17 found (VA specificity 35%).
+    """
+    print("E18  heart disease: alone vs federated, per site")
+    X, y, site = load_heart()
+    X, y, site = _heart_cols(X, HEART_FEATURES[HEART_KEEP]), y.to_numpy(), site.to_numpy()
+    cols = list(X.columns)
+    rows = []
+    for s in list(SEEDS)[:5]:
+        tr, te = {}, {}
+        for k in HEART_SITES:
+            idx = np.flatnonzero(site == k)
+            tr[k], te[k] = train_test_split(idx, test_size=0.30, random_state=s,
+                                            stratify=y[idx])
+        all_tr = np.concatenate([tr[k] for k in HEART_SITES])
+        prm = combine_summaries([client_summary(X.iloc[tr[k]], cols, [])
+                                 for k in HEART_SITES])
+        Xt = apply_transform(X, prm)
+        parts = [np.flatnonzero(np.isin(all_tr, tr[k])) for k in HEART_SITES]
+        fed, _ = federated_deep_elm_exact(parts, Xt[all_tr], y[all_tr], seed=s)
+        for k in HEART_SITES:
+            own = combine_summaries([client_summary(X.iloc[tr[k]], cols, [])])
+            Xo = apply_transform(X, own)
+            alone = DeepELM_AE(seed=s).fit(Xo[tr[k]], y[tr[k]])
+            t = np.quantile(_score(fed, Xt[tr[k]]), 1 - y[tr[k]].mean())
+            base = {"site": k, "seed": s, "train_patients": len(tr[k]),
+                    "test_patients": len(te[k])}
+            for name, pred in (("alone", alone.predict(Xo[te[k]])),
+                               ("federated", fed.predict(Xt[te[k]])),
+                               ("federated + site threshold",
+                                (_score(fed, Xt[te[k]]) > t).astype(int))):
+                rows.append({**base, "model": name, **_rates(y[te[k]], pred)})
+    raw = pd.DataFrame(rows)
+    save(raw, "e18_heart_federation_raw")
+    summ = (raw.groupby(["site", "model"], sort=False)
+               .agg(acc=("acc", "mean"), acc_std=("acc", "std"),
+                    balanced_acc=("balanced_acc", "mean"),
+                    sensitivity=("sensitivity", "mean"),
+                    specificity=("specificity", "mean"),
+                    test_patients=("test_patients", "first"))
+               .round(2).reset_index())
+    return save(summ, "e18_heart_federation")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
        e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox,
-       e15_hardware, e16_secure_screening, e17_heart_sites]
+       e15_hardware, e16_secure_screening, e17_heart_sites,
+       e18_heart_federation]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
