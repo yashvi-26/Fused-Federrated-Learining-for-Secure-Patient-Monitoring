@@ -1,0 +1,16 @@
+poisoned,screen,acc,balanced_acc,attacker_dropped,honest_dropped,honest_withheld,runs
+nobody,none,78.84,78.34,0,-,-,5
+nobody,E12 leave-one-out,78.84,78.34,0,-,-,5
+nobody,"cross-checked, masked",78.84,78.34,0,-,-,5
+Cleveland,none,66.14,64.67,0,-,-,5
+Cleveland,E12 leave-one-out,77.04,76.13,5,-,-,5
+Cleveland,"cross-checked, masked",73.72,72.21,5,-,Switzerland; Hungary; Hungary; Hungary; VA Long Beach,5
+Hungary,none,61.88,58.73,0,-,-,5
+Hungary,E12 leave-one-out,78.12,77.12,5,-,-,5
+Hungary,"cross-checked, masked",75.16,73.65,5,-,VA Long Beach; Cleveland; Cleveland; Cleveland; Switzerland,5
+Switzerland,none,73.07,74.4,0,-,-,5
+Switzerland,E12 leave-one-out,78.19,78.54,5,-,-,5
+Switzerland,"cross-checked, masked",76.68,77.16,5,-,Cleveland; VA Long Beach; VA Long Beach; VA Long Beach; Hungary,5
+VA Long Beach,none,70.18,70.94,0,-,-,5
+VA Long Beach,E12 leave-one-out,78.99,78.47,5,-,-,5
+VA Long Beach,"cross-checked, masked",59.93,58.71,3,Hungary; Hungary,Hungary; Switzerland; Cleveland; Cleveland; Cleveland,5

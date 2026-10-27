@@ -805,11 +805,68 @@ def e18_heart_federation():
     return save(summ, "e18_heart_federation")
 
 
+def e19_heart_screening():
+    """Screening on 4 real hospitals. First nobody attacks: an honest but very
+    different site (Switzerland, 93.5% positive) must not be dropped -- the real
+    false-positive risk. Then each site in turn flips its labels. Plain
+    leave-one-out (E12, server sees uploads) and cross-checked groups (E16,
+    masked; 4 sites = two groups of two, so a drop always withholds the partner).
+    Test set: every site's held-out 30%, pooled. 5 seeds.
+    """
+    print("E19  heart disease: screening on real sites")
+    X, y, site = load_heart()
+    X, y, site = _heart_cols(X, HEART_FEATURES[HEART_KEEP]), y.to_numpy(), site.to_numpy()
+    cols, names = list(X.columns), list(HEART_SITES)
+    rows = []
+    for s in list(SEEDS)[:5]:
+        tr, te = [], []
+        for k in names:
+            idx = np.flatnonzero(site == k)
+            a, b = train_test_split(idx, test_size=0.30, random_state=s, stratify=y[idx])
+            tr.append(a)
+            te.append(b)
+        all_tr, all_te = np.concatenate(tr), np.concatenate(te)
+        prm = combine_summaries([client_summary(X.iloc[t], cols, []) for t in tr])
+        Xt = apply_transform(X, prm)
+        parts = [np.flatnonzero(np.isin(all_tr, t)) for t in tr]
+        for bad in [None] + list(range(4)):
+            poison = () if bad is None else (bad,)
+            for screen, label in ((False, "none"), (True, "E12 leave-one-out"),
+                                  ("secure", "cross-checked, masked")):
+                m, _ = federated_deep_elm_exact(parts, Xt[all_tr], y[all_tr], seed=s,
+                                                poison=poison, screen=screen,
+                                                mask_seed=s)
+                info = getattr(m, "screen_info", {})
+                kept = set(m.kept)
+                rows.append({"poisoned": "nobody" if bad is None else names[bad],
+                             "screen": label, "seed": s,
+                             **_rates(y[all_te], m.predict(Xt[all_te])),
+                             "attacker_dropped": bad is not None and bad not in kept,
+                             "honest_dropped": ", ".join(
+                                 names[i] for i in range(4)
+                                 if i not in kept and i != bad
+                                 and i not in info.get("withheld", [])),
+                             "honest_withheld": ", ".join(
+                                 names[i] for i in info.get("withheld", []))})
+    raw = pd.DataFrame(rows)
+    save(raw, "e19_heart_screening_raw")
+    summ = (raw.groupby(["poisoned", "screen"], sort=False)
+               .agg(acc=("acc", "mean"), balanced_acc=("balanced_acc", "mean"),
+                    attacker_dropped=("attacker_dropped", "sum"),
+                    honest_dropped=("honest_dropped",
+                                    lambda v: "; ".join(x for x in v if x) or "-"),
+                    honest_withheld=("honest_withheld",
+                                     lambda v: "; ".join(x for x in v if x) or "-"),
+                    runs=("seed", "count"))
+               .round(2).reset_index())
+    return save(summ, "e19_heart_screening")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
        e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox,
        e15_hardware, e16_secure_screening, e17_heart_sites,
-       e18_heart_federation]
+       e18_heart_federation, e19_heart_screening]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
