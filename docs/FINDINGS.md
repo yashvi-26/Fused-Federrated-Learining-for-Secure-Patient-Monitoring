@@ -526,6 +526,74 @@ clean.
 
 ![Screening on masked uploads](../results/fig_secure_screening.png)
 
+## Improvement 8 - four real hospitals instead of simulated splits
+
+Every result above splits one CKD file at random. UCI Heart Disease (Janosi et
+al., UCI id 45) was collected at four real hospitals, and they differ the way real
+sites do (`results/e17_heart_sites.csv`):
+
+| | Cleveland | Hungary | Switzerland | VA Long Beach |
+|---|---|---|---|---|
+| Patients | 303 | 294 | 123 | 200 |
+| Heart disease | 45.9% | 36.1% | **93.5%** | 74.5% |
+| `ca` missing | 1% | 99% | 96% | 99% |
+| `thal` missing | 1% | 90% | 42% | 83% |
+| `chol` missing | 0% | 8% | **100%** | 28% |
+
+Switzerland records every cholesterol as 0, a missing code (`load_heart`
+treats it as one). Only Cleveland is nearly complete.
+
+**Which features survive (E17).** Federated mean imputation turns `ca` into a
+constant at the three sites that never record it, and the sites have very
+different positive rates, so an imputed column can encode *which hospital*
+rather than *which patient*. A pooled 70/30 split cannot see that; only a
+hospital the model never trained on can. Imputing `ca`/`thal` wins on the pooled
+split (78.99 vs 77.10) and is worst on the one hospital that records them: trained
+on the other three and tested on Cleveland, 70.33 +/- 8.68, against 74.55 +/- 1.78
+with `ca`, `thal`, `slope` and `chol` dropped. The heart experiments use those 14
+features.
+
+**Who gains from federating (E18).** Per site, on its own held-out 30%, 5 splits
+(balanced accuracy; specificity alone / federated / with threshold):
+
+| Site | Test patients | Alone | Federated | Federated + site threshold | Specificity % |
+|---|---|---|---|---|---|
+| Cleveland | 91 | 74.49 | 78.74 | 79.76 | 80 / 81 / 83 |
+| Hungary | 89 | 77.18 | 79.28 | 78.00 | 86 / 81 / 84 |
+| Switzerland | 37 | 66.57 | 70.86 | 66.86 | 40 / 60 / 40 |
+| VA Long Beach | 60 | 58.44 | 59.33 | 64.22 | 28 / 25 / 41 |
+
+The site threshold is the cheapest fix for base-rate shift: each hospital moves
+the decision cut-off so the share it calls positive on its own training patients
+equals its own positive rate -- one number it already knows, nothing shared.
+Federation helps the hospitals whose case mix the others share (Cleveland,
+Hungary). The threshold is what helps VA Long Beach, the site whose positive rate
+the others under-represent. Switzerland is the honest caveat: 37 test patients
+of whom 2-3 are healthy, so its specificity moves in steps of a third to a half.
+
+**Screening on real sites (E19).** Accuracy on every site's test patients;
+attacker caught in brackets:
+
+| Poisoned site | No screening | E12 leave-one-out | Cross-checked, masked |
+|---|---|---|---|
+| nobody | 78.84 | 78.84 (0/5) | 78.84 (0/5) |
+| Cleveland | 66.14 | 77.04 (5/5) | 73.72 (5/5) |
+| Hungary | 61.88 | 78.12 (5/5) | 75.16 (5/5) |
+| Switzerland | 73.07 | 78.19 (5/5) | 76.68 (5/5) |
+| VA Long Beach | 70.18 | 78.99 (5/5) | 59.93 (3/5) |
+
+No false alarms: with nobody attacking, no screen drops any site, Switzerland
+included, although it is the most different. Leave-one-out screening catches every
+poisoned site. Cross-checked screening (Improvement 7) catches 18 of 20 but is the
+weak one here: 4 hospitals make two groups of two, so each hospital is judged by a
+model of only two others, and every drop withholds a partner. When VA Long Beach
+was poisoned it twice dropped honest Hungary instead, ending below no screening at
+all. That is the half-federation weakness E16 measured on CKD, now on real sites;
+E16 shows it is gone by 10 hospitals. With 4 hospitals, privacy and screening
+still trade against each other.
+
+![Four real hospitals](../results/fig_heart.png)
+
 ## Prior art we build on
 
 Summing `H'H` and `H'T` across machines is not new: ELM* (Xin et al., *World Wide
@@ -550,6 +618,7 @@ the paper's weight averaging.
 | Unexpected institutions are "ruled out" | Never specified. Our leave-one-out screening: 68.83% -> 96.00% with 2 of 5 poisoned, no false alarms -- while honest hospitals hold the majority |
 | Each node preprocesses independently | Costs 14.5 points under skew. Summed statistics make preprocessing exact and free |
 | Encryption and SMPC protect the uploads | Under exact federation a single upload gives records away (E13). Cross-checked screening runs on masked sums: lies caught 80/80, nobody exposed, equal to unmasked screening at 10 hospitals |
+| Evaluated on one data set, split at random | On 4 real hospitals: federation helps the sites that share a case mix, a local threshold fixes base-rate shift, screening raises no false alarm; masked screening needs more than 4 sites |
 
 ### What holds up
 

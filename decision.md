@@ -188,17 +188,19 @@ and mostly through base rate: tested on VA Long Beach (74.5% positive) the model
 catches 89.6% of the sick but clears only 35.1% of the healthy.
 
 ### Week 4
-- [ ] E18: per site, each hospital alone vs exact federation over all 4 (14 features).
-      Does federation help the small, skewed sites (Switzerland, 123 patients, 93.5%
-      positive) on their own patients? Leave-one-site-out is done (E17).
-- [ ] Base-rate shift: VA specificity 35%. Try the cheapest fix, a per-site decision
-      threshold set from the site's own positive rate (one number each hospital knows
-      locally), and measure whether it closes the gap.
-- [ ] E19: screening on real sites. First with no attacker (does an honest but
-      different site such as Switzerland get dropped? That is the real false-positive
-      risk), then with one site poisoned. Plain LOO and cross-checked (4 sites = two
-      groups of 2, so withholding will bite: worth stating).
-- [ ] Figure + FINDINGS.md section; the demo offers the heart data set.
+- [x] E18 (`results/e18_heart_federation.csv`): per site, alone vs exact federation
+      over all 4, 14 features. Federation helps Cleveland (balanced 74.49 -> 78.74)
+      and Hungary (77.18 -> 79.28); Switzerland's 37 test patients hold 2-3 healthy
+      ones, too few to read its specificity.
+- [x] Base-rate fix: per-site threshold from the site's own positive rate. VA
+      specificity 25 -> 41%, balanced 59.33 -> 64.22; Cleveland 79.76. No help where
+      the site's base rate is already represented (Hungary).
+- [x] E19 (`results/e19_heart_screening.csv`): no honest site dropped when nobody
+      attacks (Switzerland included). E12 catches 20/20 poisoned sites.
+      Cross-checked catches 18/20 and twice drops honest Hungary when VA is poisoned
+      (59.93, below no screening at 70.18): 4 sites = references of 2 hospitals.
+- [x] Figure `results/fig_heart.png`, FINDINGS.md "Improvement 8".
+- [ ] Demo heart option: dropped (decision log).
 
 **Done when:** exact federation, screening and federated preprocessing are re-run on
 the real sites, with the per-site results in CSVs.
@@ -290,4 +292,6 @@ plus the rule-aware attacker's undetected damage.
 | 21 Oct | Deck changes wait for the final weeks | `build_ppt.py` is the mid-term deck; the end-term deck is rebuilt once, from all four blocks |
 | 22 Oct | Heart experiments use 14 features (drop `ca`, `thal`, `slope`, `chol`) | Imputed as a constant at sites that never record them, they help a pooled split and hurt the one site that records them (E17) |
 | 22 Oct | Leave-one-site-out pulled into week 3 | A pooled split cannot show a site shortcut; only an unseen hospital can |
+| 22 Oct | Demo stays on CKD; heart results go in the report and deck | The bedside tab and its tests are built around CKD inputs; a second data set doubles the demo for no new claim |
+| 22 Oct | At 4 hospitals, recommend plain leave-one-out screening and say privacy and screening still trade | Cross-checked screening dropped an honest site in 2/20 heart runs; E16 says it needs ~10 sites |
 | 21 Oct | Network layer on stdlib `multiprocessing.connection`, not Flower | One-shot sufficient statistics do not fit Flower's FedAvg loop; no new dependency |
