@@ -406,10 +406,52 @@ def fig_secure_screening():
     _save(fig, "fig_secure_screening")
 
 
+def fig_heart():
+    """E18 + E19: four real hospitals -- who gains from federating, and screening."""
+    fed = pd.read_csv(RESULTS / "e18_heart_federation.csv")
+    scr = pd.read_csv(RESULTS / "e19_heart_screening.csv")
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(10, 3.6))
+    sites = list(dict.fromkeys(fed.site))
+    styles = [("alone", THEIRS), ("federated", "#7fb3c8"),
+              ("federated + site threshold", OURS)]
+    for j, (model, color) in enumerate(styles):
+        v = [fed[(fed.site == s) & (fed.model == model)].balanced_acc.iloc[0] for s in sites]
+        x = [i + (j - 1) * 0.27 for i in range(len(sites))]
+        ax.bar(x, v, 0.27, color=color, label=model)
+        for xi, a in zip(x, v):
+            ax.text(xi, a + 1.2, format(a, ".0f"), ha="center", fontsize=6.5)
+    ax.set_xticks(range(len(sites)))
+    ax.set_xticklabels(sites, fontsize=7.5)
+    ax.set_ylim(0, 112)
+    ax.set_yticks(range(0, 101, 20))
+    ax.set_ylabel("Balanced accuracy (%), own test patients")
+    ax.legend(fontsize=6.5, loc="upper center", ncol=3, frameon=False)
+    ax.set_title("Each hospital on its own patients, mean of 5 splits", fontsize=8.5)
+
+    bad = list(dict.fromkeys(scr.poisoned))
+    styles = [("none", THEIRS), ("E12 leave-one-out", "#7fb3c8"),
+              ("cross-checked, masked", OURS)]
+    for j, (sc, color) in enumerate(styles):
+        g = [scr[(scr.poisoned == b) & (scr.screen == sc)].iloc[0] for b in bad]
+        x = [i + (j - 1) * 0.27 for i in range(len(bad))]
+        bx.bar(x, [r.acc for r in g], 0.27, color=color, label=sc)
+        for xi, r in zip(x, g):
+            bx.text(xi, r.acc + 1.2, format(r.acc, ".0f"), ha="center", fontsize=6.5)
+    bx.set_xticks(range(len(bad)))
+    bx.set_xticklabels(["nobody" if b == "nobody" else b + "\nflipped" for b in bad],
+                       fontsize=7.5)
+    bx.set_ylim(0, 112)
+    bx.set_yticks(range(0, 101, 20))
+    bx.set_ylabel("Accuracy (%), all sites' test patients")
+    bx.legend(fontsize=6.5, loc="upper center", ncol=3, frameon=False)
+    bx.set_title("Screening when one real hospital flips its labels", fontsize=8.5)
+    _save(fig, "fig_heart")
+
+
 ALL = [fig2_accuracy_comparison, fig3_train_vs_validation, fig_cv_confidence,
        fig_federated_scaling, fig_mia_auc, fig_noniid, fig_poisoning,
        fig_crypto_overhead, fig_sequential, fig_preprocessing, fig_screening,
-       fig_reconstruction, fig_secure_screening]
+       fig_reconstruction, fig_secure_screening, fig_heart]
 
 if __name__ == "__main__":
     for f in ALL:
