@@ -44,22 +44,39 @@ from .fl import aggregate_exact
 SCALE_BITS, MOD = 200, 2 ** 320
 
 
-def masked_sum(arrays, seed):
-    """Sum per-hospital arrays under pairwise masks; only the total comes out."""
-    arrays = [np.asarray(a, float) for a in arrays]
-    shape = arrays[0].shape
-    up = [[int(v) % MOD for v in np.ldexp(a, SCALE_BITS).ravel()] for a in arrays]
-    rnd = random.Random(seed)
-    for i in range(len(up)):                 # i adds r_ij, j subtracts it
-        for j in range(i + 1, len(up)):
-            for e in range(len(up[i])):
-                r = rnd.getrandbits(320)
-                up[i][e] = (up[i][e] + r) % MOD
-                up[j][e] = (up[j][e] - r) % MOD
-    # The server sees only `up`. Summing cancels every mask exactly.
-    tot = [sum(col) % MOD for col in zip(*up)]
+def encode(a):
+    """Float array -> exact integers mod 2^320 (2^200 fixed point)."""
+    return [int(v) % MOD for v in np.ldexp(np.asarray(a, float), SCALE_BITS).ravel()]
+
+
+def add_masks(up, me, pair_seeds):
+    """Hospital `me` masks its encoded upload in place. pair_seeds[j] is the seed
+    `me` shares with peer j; the lower index adds the stream, the higher subtracts
+    it, so every pair cancels in the sum. A seed must never be reused across
+    rounds: two uploads masked alike differ by exactly their plaintexts."""
+    for j, seed in pair_seeds.items():
+        rnd, sign = random.Random(seed), (1 if me < j else -1)
+        for e in range(len(up)):
+            up[e] = (up[e] + sign * rnd.getrandbits(320)) % MOD
+    return up
+
+
+def decode(uploads, shape):
+    """Server: sum masked uploads mod 2^320 -> the float total, correctly rounded."""
+    tot = [sum(col) % MOD for col in zip(*uploads)]
     tot = [t - MOD if t > MOD // 2 else t for t in tot]
     return np.array([math.ldexp(float(t), -SCALE_BITS) for t in tot]).reshape(shape)
+
+
+def masked_sum(arrays, seed):
+    """Sum per-hospital arrays under pairwise masks; only the total comes out.
+    In-process simulation: pair seeds come from `seed` (src/net.py agrees them by
+    Diffie-Hellman instead)."""
+    n = len(arrays)
+    ups = [add_masks(encode(a), i, {j: f"{seed}:{min(i, j)}:{max(i, j)}"
+                                    for j in range(n) if j != i})
+           for i, a in enumerate(arrays)]
+    return decode(ups, np.shape(arrays[0]))
 
 
 def exposed(revealed, n, kept):
