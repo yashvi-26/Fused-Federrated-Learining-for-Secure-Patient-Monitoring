@@ -1,0 +1,26 @@
+hospitals,scenario,round,seconds,bytes_up,senders,restarts,train_s
+2,IID split,prep,0.033,3440.0,2,0,0.169
+2,IID split,layer1,0.054,1454080.0,2,0,0.169
+2,IID split,layer2,0.025,983040.0,2,0,0.169
+2,IID split,layer3,0.007,245760.0,2,0,0.169
+2,IID split,beta,0.004,87040.0,2,0,0.169
+6,IID split,prep,0.249,10320.0,6,0,0.664
+6,IID split,layer1,0.201,4362240.0,6,0,0.664
+6,IID split,layer2,0.103,2949120.0,6,0,0.664
+6,IID split,layer3,0.026,737280.0,6,0,0.664
+6,IID split,beta,0.01,261120.0,6,0,0.664
+10,IID split,prep,0.716,17200.0,10,0,1.467
+10,IID split,layer1,0.386,7270400.0,10,0,1.467
+10,IID split,layer2,0.18,4915200.0,10,0,1.467
+10,IID split,layer3,0.067,1228800.0,10,0,1.467
+10,IID split,beta,0.022,435200.0,10,0,1.467
+4,4 real sites,prep,0.12,6880.0,4,0,0.386
+4,4 real sites,layer1,0.112,2908160.0,4,0,0.386
+4,4 real sites,layer2,0.059,1966080.0,4,0,0.386
+4,4 real sites,layer3,0.016,491520.0,4,0,0.386
+4,4 real sites,beta,0.006,174080.0,4,0,0.386
+4,"4 real sites, VA drops in layer 2",prep,0.121,6880.0,4,0,0.43
+4,"4 real sites, VA drops in layer 2",layer1,0.098,2908160.0,4,0,0.43
+4,"4 real sites, VA drops in layer 2",layer2,0.097,2949120.0,3,1,0.43
+4,"4 real sites, VA drops in layer 2",layer3,0.015,368640.0,3,0,0.43
+4,"4 real sites, VA drops in layer 2",beta,0.006,130560.0,3,0,0.43

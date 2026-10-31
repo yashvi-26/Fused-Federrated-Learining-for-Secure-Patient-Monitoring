@@ -862,11 +862,42 @@ def e19_heart_screening():
     return save(summ, "e19_heart_screening")
 
 
+def e20_network():
+    """The federation over real TCP (src/net.py): one OS process per hospital on
+    this machine, every upload masked with Diffie-Hellman-agreed pairwise masks.
+    Wall time and bytes per round for 2-10 hospitals (heart patients split IID;
+    4 = the real sites), and the cost of one hospital dropping out mid-round.
+    3 repeats; the summary keeps the median time. Localhost, so this is protocol
+    and masking cost, not Wi-Fi latency.
+    """
+    print("E20  federation over TCP, one process per hospital")
+    from .net import run_local
+    rows = []
+    cases = [(n, "IID split", [f"iid:{i}/{n}" for i in range(n)], None) for n in (2, 6, 10)]
+    sites = [f"site:{k}" for k in HEART_SITES]
+    cases += [(4, "4 real sites", sites, None),
+              (4, "4 real sites, VA drops in layer 2", sites, (3, "layer2"))]
+    for n, scenario, specs, drop in cases:
+        for rep in range(3):
+            out = run_local(specs, drop=drop)
+            for r in out["rounds"]:
+                rows.append({"hospitals": n, "scenario": scenario, "rep": rep, **r,
+                             "train_s": out["train_s"]})
+    raw = pd.DataFrame(rows)
+    save(raw, "e20_network_raw")
+    summ = (raw.groupby(["hospitals", "scenario", "round"], sort=False)
+               .agg(seconds=("seconds", "median"), bytes_up=("bytes_up", "median"),
+                    senders=("senders", "last"),
+                    restarts=("restarts", "max"), train_s=("train_s", "median"))
+               .round(3).reset_index())
+    return save(summ, "e20_network")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
        e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox,
        e15_hardware, e16_secure_screening, e17_heart_sites,
-       e18_heart_federation, e19_heart_screening]
+       e18_heart_federation, e19_heart_screening, e20_network]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
