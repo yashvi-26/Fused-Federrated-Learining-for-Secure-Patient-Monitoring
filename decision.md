@@ -221,20 +221,19 @@ Caveat to state: it pickles messages, so it is only safe between machines that s
 authkey (a LAN demo, not the internet). Arrays go as raw bytes with a shape/dtype header.
 
 ### Week 5
-- [ ] `src/net.py`: `python -m src.net server --hospitals 4` and
-      `python -m src.net hospital --site cleveland --server HOST:PORT`.
-      Same four rounds as `federated_deep_elm_exact`, masks exchanged by seed agreement.
-- [ ] Self-check: networked run on localhost gives the same beta as the in-process
-      simulator (to float round-off).
-- [ ] E19: bytes on the wire and wall time per round, localhost, 2-10 hospitals.
+- [x] `src/net.py`: `server`, `hospital`, `local` and `check` roles. Mask seeds by
+      Diffie-Hellman (RFC 3526 group 14, rebuilt from pi and checked), a fresh
+      stream per round; preprocessing sums masked too.
+- [x] Self-check: 4 site processes over TCP == in-process simulator (4.4e-12).
+- [x] E20 (`results/e20_network.csv`): full masked training 0.17 s (2 hospitals) to
+      1.47 s (10); about 1.3 MB uploaded per hospital; integer masks cost 5x the bytes.
 
 ### Week 6
-- [ ] Run across 2-4 laptops on one Wi-Fi. Measure latency per round.
-- [ ] Drop-out: kill one hospital mid-round. Masks no longer cancel, so the round must
-      restart among the survivors. Implement the simple version (abort and re-mask) and
-      measure its cost. Bonawitz-style secret-shared mask recovery stays future work.
-- [ ] Live demo script for the viva (one server laptop, hospitals on others, a
-      fallback to localhost processes if the room has no network).
+- [x] Drop-out: a hospital that disconnects mid-round is dropped and the round redone
+      among the survivors (one restart, ~38 ms). Its earlier rounds stay in.
+- [ ] Multi-laptop run: needs the laptops; steps in README ("Across laptops").
+      Not measured here, so no Wi-Fi latency is claimed anywhere.
+- [x] Demo fallback: `python -m src.net local` runs server + 4 sites on one machine.
 
 **Done when:** live multi-laptop run, with bytes and latency measured.
 
@@ -294,4 +293,6 @@ plus the rule-aware attacker's undetected damage.
 | 22 Oct | Leave-one-site-out pulled into week 3 | A pooled split cannot show a site shortcut; only an unseen hospital can |
 | 22 Oct | Demo stays on CKD; heart results go in the report and deck | The bedside tab and its tests are built around CKD inputs; a second data set doubles the demo for no new claim |
 | 22 Oct | At 4 hospitals, recommend plain leave-one-out screening and say privacy and screening still trade | Cross-checked screening dropped an honest site in 2/20 heart runs; E16 says it needs ~10 sites |
+| 22 Oct | Drop-out handled by restarting the round among survivors | Simplest correct recovery; secret-shared recovery is a protocol of its own |
+| 22 Oct | Preprocessing sums are masked too in the networked run | Column counts and sums per site are uploads like any other; no reason to leave them plain |
 | 21 Oct | Network layer on stdlib `multiprocessing.connection`, not Flower | One-shot sufficient statistics do not fit Flower's FedAvg loop; no new dependency |

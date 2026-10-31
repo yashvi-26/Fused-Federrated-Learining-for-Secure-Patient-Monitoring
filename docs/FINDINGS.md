@@ -594,6 +594,48 @@ still trade against each other.
 
 ![Four real hospitals](../results/fig_heart.png)
 
+## Improvement 9 - over a real network, one process per hospital
+
+Everything so far runs every hospital as a list element in one Python process.
+`src/net.py` runs the same rounds with a server and one OS process per hospital,
+talking over TCP (`multiprocessing.connection`: authenticated, framed, standard
+library only). Each hospital loads only its own site's patients.
+
+Every upload is masked, including the preprocessing sums. Pairs of hospitals agree
+a mask seed by Diffie-Hellman in the RFC 3526 2048-bit group (the server relays the
+public keys and cannot derive the secrets), and mask with the exact integer masks
+of Improvement 7, a fresh stream every round -- reusing one would leak the
+difference of two uploads. The group's prime is rebuilt from its definition, which
+uses the digits of pi, and checked against the RFC's published digits.
+
+**Exact over the wire.** Four site processes give the in-process model to
+4.4e-12 (`python -m src.net check`).
+
+**Cost** (`results/e20_network.csv`, localhost, median of 3 runs; protocol and
+masking cost, not Wi-Fi latency):
+
+| Hospitals | Data | Full masked training (ms) | Upload per hospital (KiB) |
+|---|---|---|---|
+| 2 | IID split | 169 | 1354 |
+| 4 | 4 real sites | 386 | 1354 |
+| 6 | IID split | 664 | 1354 |
+| 10 | IID split | 1467 | 1354 |
+
+The upload is dominated by the first layer's 128 x 128 matrix. Exact masking
+spends 40 bytes per value against 8 for a plain float, a 5x bandwidth price for
+exactness: about 1.3 MB per hospital per training.
+
+**Drop-out.** When VA Long Beach disconnects in the middle of layer 2, the masks no
+longer cancel, so the server tells the survivors to redo that round with masks
+between themselves only. One restart, about 38 ms; the three survivors
+finish. Two limits: VA's earlier uploads (preprocessing, layer 1) stay in the
+model, and Bonawitz et al.'s secret-shared mask recovery, which avoids the restart,
+is not implemented.
+
+Stated plainly: the server is assumed honest-but-curious -- one that swapped the
+public keys it relays could unmask uploads -- and the transport pickles, so it is
+for machines that share the authkey (a LAN demo, not the internet).
+
 ## Prior art we build on
 
 Summing `H'H` and `H'T` across machines is not new: ELM* (Xin et al., *World Wide
