@@ -22,6 +22,7 @@ fedprox, iterative) and this exact sufficient-statistic aggregation.
 """
 import numpy as np
 from .rtsdelm import DELM, DeepELM_AE, HIDDEN, _relu
+from .attacks import label_flip
 
 
 # ---------------------------------------------------------------- aggregation
@@ -131,7 +132,8 @@ def federated_elm_exact(parts, Xtr, ytr, hidden=(128, 64, 32), C=1e4, seed=42):
 
 
 def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
-                             poison=(), screen=False, liars=(), mask_seed=0):
+                             poison=(), screen=False, liars=(), mask_seed=0,
+                             flip=1.0, flip_only=None, scale=1.0):
     """Exact federated Deep ELM-AE. Returns (model, bytes_uploaded).
 
     `poison` holds indices of label-flipping hospitals. Labels enter only the
@@ -140,7 +142,10 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
     screen="secure" / "self" screen without the server seeing single uploads
     (src/secure_screen.py): every round is then summed under pairwise masks,
     `liars` misreport their score, and model.screen_info says what was caught
-    and what leaked.
+    and what leaked. `flip` / `flip_only` make the poisoning partial or
+    targeted (attacks.label_flip); `scale` multiplies a poisoned hospital's
+    final-round upload, counts included, as if it held `scale` times the
+    patients it has.
     model.uploads[r][k] is what hospital k sent in round r, (A_k, B_k), and
     model.projections[l] the broadcast (W, b) of layer l: everything the server
     sees, kept so src/attacks.py can attack it.
@@ -194,9 +199,11 @@ def federated_deep_elm_exact(parts, Xtr, ytr, hidden=HIDDEN, C=1e4, seed=42,
 
     stats = []
     for i, (Z, p) in enumerate(zip(Zs, parts)):
-        y = 1 - ytr[p] if i in poison else ytr[p]
+        y = label_flip(ytr[p], flip, seed=i, only=flip_only) if i in poison else ytr[p]
         T = model._targets(y)
-        stats.append((Z.T @ Z, Z.T @ T, len(p), np.bincount(y, minlength=2)))
+        c = scale if i in poison else 1.0
+        stats.append((c * (Z.T @ Z), c * (Z.T @ T), c * len(p),
+                      c * np.bincount(y, minlength=2)))
         nbytes += stats[-1][0].nbytes + stats[-1][1].nbytes
     model.uploads.append([s[:2] for s in stats])
     if screen in ("secure", "secure-unprotected", "self"):

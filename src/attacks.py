@@ -48,13 +48,16 @@ def gaussian_mechanism(value, sigma, seed=0):
     return np.asarray(value, float) + rng.normal(0, sigma, np.shape(value))
 
 
-def label_flip(y, fraction=1.0, seed=0):
-    """Flip labels on a fraction of a client's data (data-poisoning attack)."""
+def label_flip(y, fraction=1.0, seed=0, only=None):
+    """Flip labels on a fraction of a client's data (data-poisoning attack).
+    only=1 flips just that fraction of the positives: sick relabelled healthy,
+    the attack that hides disease rather than adding noise."""
     y = np.asarray(y).copy()
-    if fraction >= 1.0:
+    pool = np.arange(len(y)) if only is None else np.flatnonzero(y == only)
+    if fraction >= 1.0 and only is None:
         return 1 - y
     rng = np.random.default_rng(seed)
-    idx = rng.choice(len(y), int(fraction * len(y)), replace=False)
+    idx = rng.choice(pool, int(round(fraction * len(pool))), replace=False)
     y[idx] = 1 - y[idx]
     return y
 
