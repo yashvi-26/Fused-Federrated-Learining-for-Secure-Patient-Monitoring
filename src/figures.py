@@ -448,10 +448,49 @@ def fig_heart():
     _save(fig, "fig_heart")
 
 
+def fig_attacks():
+    """E21 + E22: detection against flip fraction, and what scaling does."""
+    det = pd.read_csv(RESULTS / "e21_partial_flips.csv")
+    sc = pd.read_csv(RESULTS / "e22_scaling.csv")
+    sets = list(dict.fromkeys(det.dataset))
+    fig, axes = plt.subplots(1, len(sets) + 1, figsize=(12, 3.3))
+    lines = [("E12 leave-one-out", "random", OURS, "-"),
+             ("E12 leave-one-out", "targeted", OURS, "--"),
+             ("cross-checked, masked", "random", "crimson", "-"),
+             ("cross-checked, masked", "targeted", "crimson", "--")]
+    for ax, ds in zip(axes, sets):
+        for scr, mode, color, ls in lines:
+            g = det[(det.dataset == ds) & (det.screen == scr) & (det["mode"] == mode)]
+            ax.plot(g.flip * 100, g.detected_pct, ls, color=color, marker="o", ms=3,
+                    label=f"{scr.split(',')[0]}, {mode}")
+        ax.axhline(80, color="grey", lw=0.8, ls=":")
+        ax.set_ylim(-5, 105)
+        ax.set_xlabel("Labels flipped by the attacker (%)")
+        ax.set_title(ds, fontsize=8.5)
+    axes[0].set_ylabel("Attacker caught (% of runs)")
+    axes[0].legend(fontsize=6, loc="upper left")
+    bx = axes[-1]
+    g = sc[(sc.dataset == "Heart, 4 real sites") & (sc.screen == "E12 leave-one-out")]
+    for flip, color, dy in ((0.3, OURS, -7), (1.0, "crimson", 3)):
+        h = g[g.flip == flip]
+        bx.plot(h.scale, h.acc, marker="o", color=color, label=f"{flip:.0%} flipped")
+        for x, a, d in zip(h.scale, h.acc, h.detected_pct):
+            bx.text(x, a + dy, f"caught {d:.0f}%", ha="center", fontsize=6, color=color)
+    bx.set_xscale("log")
+    bx.set_xticks([1, 3, 10])
+    bx.set_xticklabels(["1x", "3x", "10x"])
+    bx.set_ylim(0, 100)
+    bx.set_xlabel("Upload scaled by")
+    bx.set_ylabel("Accuracy (%)")
+    bx.legend(fontsize=6.5, loc="lower left")
+    bx.set_title("Heart, E12: inflating the upload", fontsize=8.5)
+    _save(fig, "fig_attacks")
+
+
 ALL = [fig2_accuracy_comparison, fig3_train_vs_validation, fig_cv_confidence,
        fig_federated_scaling, fig_mia_auc, fig_noniid, fig_poisoning,
        fig_crypto_overhead, fig_sequential, fig_preprocessing, fig_screening,
-       fig_reconstruction, fig_secure_screening, fig_heart]
+       fig_reconstruction, fig_secure_screening, fig_heart, fig_attacks]
 
 if __name__ == "__main__":
     for f in ALL:
