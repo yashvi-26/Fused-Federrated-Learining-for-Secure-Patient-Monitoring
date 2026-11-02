@@ -999,12 +999,34 @@ def e21_partial_flips():
     return save(aware, "e21_rule_aware")
 
 
+def e22_scaling():
+    """Scaling attack: a hospital multiplies its final-round upload, counts
+    included, as if it held `scale` times its patients. Scores are per patient,
+    so scaling leaves a hospital's sign unchanged; the sum check binds scores to
+    uploads, not uploads to reality. Paired with a flip fraction under the
+    breaking point, it amplifies damage that screening lets through.
+    """
+    print("E22  scaling attack")
+    jobs = [(ds, s, bad, "random", frac, scr, lab, c)
+            for ds, bads in ATTACK_SETS.items() for bad in bads[:1]
+            for s in list(SEEDS)[:5] for frac in (0.0, 0.2, 0.3, 1.0)
+            for c in (1.0, 3.0, 10.0) for scr, lab in SCREEN3]
+    raw = _parallel(_attack_run, jobs)
+    save(raw, "e22_scaling_raw")
+    summ = (raw.groupby(["dataset", "screen", "flip", "scale"], sort=False)
+               .agg(acc=("acc", "mean"),
+                    detected_pct=("attacker_dropped", lambda v: 100 * v.mean()),
+                    honest_dropped=("honest_dropped", "sum"), runs=("seed", "count"))
+               .round(2).reset_index())
+    return save(summ, "e22_scaling")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
        e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox,
        e15_hardware, e16_secure_screening, e17_heart_sites,
        e18_heart_federation, e19_heart_screening, e20_network,
-       e21_partial_flips]
+       e21_partial_flips, e22_scaling]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
