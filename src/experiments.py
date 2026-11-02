@@ -805,6 +805,29 @@ def e18_heart_federation():
     return save(summ, "e18_heart_federation")
 
 
+SCREEN3 = ((False, "none"), (True, "E12 leave-one-out"),
+           ("secure", "cross-checked, masked"))
+
+
+def _heart_split(s):
+    """Per-site 70/30 split (seed s), federated preprocessing from the training
+    sites' sums. Returns (X_train, y_train, site parts, X_test, y_test)."""
+    X, y, site = load_heart()
+    X, y, site = _heart_cols(X, HEART_FEATURES[HEART_KEEP]), y.to_numpy(), site.to_numpy()
+    cols = list(X.columns)
+    tr, te = [], []
+    for k in HEART_SITES:
+        idx = np.flatnonzero(site == k)
+        a, b = train_test_split(idx, test_size=0.30, random_state=s, stratify=y[idx])
+        tr.append(a)
+        te.append(b)
+    all_tr, all_te = np.concatenate(tr), np.concatenate(te)
+    Xt = apply_transform(X, combine_summaries([client_summary(X.iloc[t], cols, [])
+                                               for t in tr]))
+    parts = [np.flatnonzero(np.isin(all_tr, t)) for t in tr]
+    return Xt[all_tr], y[all_tr], parts, Xt[all_te], y[all_te]
+
+
 def e19_heart_screening():
     """Screening on 4 real hospitals. First nobody attacks: an honest but very
     different site (Switzerland, 93.5% positive) must not be dropped -- the real
@@ -814,33 +837,20 @@ def e19_heart_screening():
     Test set: every site's held-out 30%, pooled. 5 seeds.
     """
     print("E19  heart disease: screening on real sites")
-    X, y, site = load_heart()
-    X, y, site = _heart_cols(X, HEART_FEATURES[HEART_KEEP]), y.to_numpy(), site.to_numpy()
-    cols, names = list(X.columns), list(HEART_SITES)
+    names = list(HEART_SITES)
     rows = []
     for s in list(SEEDS)[:5]:
-        tr, te = [], []
-        for k in names:
-            idx = np.flatnonzero(site == k)
-            a, b = train_test_split(idx, test_size=0.30, random_state=s, stratify=y[idx])
-            tr.append(a)
-            te.append(b)
-        all_tr, all_te = np.concatenate(tr), np.concatenate(te)
-        prm = combine_summaries([client_summary(X.iloc[t], cols, []) for t in tr])
-        Xt = apply_transform(X, prm)
-        parts = [np.flatnonzero(np.isin(all_tr, t)) for t in tr]
+        Xa, ya, parts, Xb, yb = _heart_split(s)
         for bad in [None] + list(range(4)):
             poison = () if bad is None else (bad,)
-            for screen, label in ((False, "none"), (True, "E12 leave-one-out"),
-                                  ("secure", "cross-checked, masked")):
-                m, _ = federated_deep_elm_exact(parts, Xt[all_tr], y[all_tr], seed=s,
-                                                poison=poison, screen=screen,
-                                                mask_seed=s)
+            for screen, label in SCREEN3:
+                m, _ = federated_deep_elm_exact(parts, Xa, ya, seed=s, poison=poison,
+                                                screen=screen, mask_seed=s)
                 info = getattr(m, "screen_info", {})
                 kept = set(m.kept)
                 rows.append({"poisoned": "nobody" if bad is None else names[bad],
                              "screen": label, "seed": s,
-                             **_rates(y[all_te], m.predict(Xt[all_te])),
+                             **_rates(yb, m.predict(Xb)),
                              "attacker_dropped": bad is not None and bad not in kept,
                              "honest_dropped": ", ".join(
                                  names[i] for i in range(4)
@@ -893,11 +903,108 @@ def e20_network():
     return save(summ, "e20_network")
 
 
+FLIPS = [round(0.1 * k, 1) for k in range(0, 11)]          # 0 = nobody attacks
+
+
+def _attack_data(dataset, s):
+    """(X_train, y_train, parts, X_test, y_test) for E21/E22."""
+    if dataset == "Heart, 4 real sites":
+        return _heart_split(s)
+    Xtr, Xte, ytr, yte, _ = get_split()
+    alpha = None if dataset == "CKD, 5 hospitals IID" else 0.5
+    return Xtr, ytr, _parts(ytr, alpha, s), Xte, yte
+
+
+def _attack_run(job):
+    dataset, s, bad, mode, frac, screen, label, scale = job
+    Xa, ya, parts, Xb, yb = _attack_data(dataset, s)
+    m, _ = federated_deep_elm_exact(parts, Xa, ya, seed=s, mask_seed=s,
+                                    poison=(bad,) if frac else (), screen=screen,
+                                    flip=frac, flip_only=1 if mode == "targeted" else None,
+                                    scale=scale)
+    withheld = getattr(m, "screen_info", {}).get("withheld", [])
+    return {"dataset": dataset, "seed": s, "attacker": bad, "mode": mode,
+            "flip": frac, "scale": scale, "screen": label,
+            **_rates(yb, m.predict(Xb)),
+            "attacker_dropped": bool(frac) and bad not in m.kept,
+            "honest_dropped": len(set(range(len(parts))) - set(m.kept) - {bad}
+                                  - set(withheld)),
+            "honest_withheld": len(set(withheld) - {bad})}
+
+
+def _parallel(fn, jobs):
+    os.environ["OMP_NUM_THREADS"] = os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    with ProcessPoolExecutor() as ex:
+        return pd.DataFrame(list(ex.map(fn, jobs, chunksize=4)))
+
+
+ATTACK_SETS = {"CKD, 5 hospitals IID": [0], "CKD, Dirichlet 0.5": [0],
+               "Heart, 4 real sites": [0, 1, 2, 3]}
+
+
+def e21_partial_flips():
+    """Harder attackers (decision.md weeks 7-8). E12 tested whole-site flips only.
+
+    One attacking hospital flips a fraction 0.1-1.0 of its labels, either at
+    random (noise) or targeted: only its positives, relabelled healthy -- the
+    attack that hides disease. Detection rate per fraction, and the breaking
+    point: the smallest fraction caught in >= 80% of runs.
+
+    The rule-aware attacker knows the zero cut-off and can compute its own score
+    (under cross-checked screening it is even sent beta_other), so it flips the
+    largest fraction that keeps it in. Modelled as an oracle over the grid: per
+    seed, the most damage among fractions where it was NOT dropped, against the
+    same seed with nobody attacking.
+    """
+    print("E21  partial and targeted label flips")
+    jobs = [(ds, s, bad, mode, frac, scr, lab, 1.0)
+            for ds, bads in ATTACK_SETS.items() for bad in bads
+            for s in list(SEEDS)[:5] for mode in ("random", "targeted")
+            for frac in FLIPS for scr, lab in SCREEN3]
+    raw = _parallel(_attack_run, jobs)
+    save(raw, "e21_partial_flips_raw")
+    att = raw[raw.flip > 0]
+    det = (att.groupby(["dataset", "mode", "screen", "flip"], sort=False)
+              .agg(detected_pct=("attacker_dropped", lambda v: 100 * v.mean()),
+                   acc=("acc", "mean"), sensitivity=("sensitivity", "mean"),
+                   honest_dropped=("honest_dropped", "sum"), runs=("seed", "count"))
+              .round(2).reset_index())
+    save(det, "e21_partial_flips")
+
+    clean = raw[raw.flip == 0].set_index(["dataset", "seed", "attacker", "mode",
+                                          "screen"])[["acc", "sensitivity"]]
+    rows = []
+    for key, g in att.groupby(["dataset", "seed", "attacker", "mode", "screen"],
+                              sort=False):
+        base = clean.loc[key]
+        free = g[~g.attacker_dropped]
+        caught = det[(det.dataset == key[0]) & (det["mode"] == key[3])
+                     & (det.screen == key[4]) & (det.detected_pct >= 80)]
+        best = (free.assign(acc_drop=base.acc - free.acc,
+                            sens_drop=base.sensitivity - free.sensitivity)
+                    .sort_values("acc_drop" if key[3] == "random" else "sens_drop")
+                    .tail(1))
+        rows.append({"dataset": key[0], "mode": key[3], "screen": key[4],
+                     "breaking_point": caught.flip.min() if len(caught) else np.nan,
+                     "max_undetected_flip": free.flip.max() if len(free) else 0.0,
+                     "acc_drop": float(best.acc_drop.iloc[0]) if len(best) else 0.0,
+                     "sens_drop": float(best.sens_drop.iloc[0]) if len(best) else 0.0})
+    aware = (pd.DataFrame(rows).groupby(["dataset", "mode", "screen"], sort=False)
+               .agg(breaking_point=("breaking_point", "first"),
+                    max_undetected_flip=("max_undetected_flip", "mean"),
+                    undetected_acc_drop=("acc_drop", "mean"),
+                    undetected_sens_drop=("sens_drop", "mean"))
+               .round(2).reset_index())
+    return save(aware, "e21_rule_aware")
+
+
 ALL = [e2_e3_variants, e4_federated, e5_baselines, e6_cross_validation,
        e7_crypto, e8_privacy, e9_heterogeneity, e10_sequential,
        e11_preprocessing, e12_screening, e13_reconstruction, e14_fedprox,
        e15_hardware, e16_secure_screening, e17_heart_sites,
-       e18_heart_federation, e19_heart_screening, e20_network]
+       e18_heart_federation, e19_heart_screening, e20_network,
+       e21_partial_flips]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

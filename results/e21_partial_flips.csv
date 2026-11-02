@@ -1,0 +1,181 @@
+dataset,mode,screen,flip,detected_pct,acc,sensitivity,honest_dropped,runs
+"CKD, 5 hospitals IID",random,none,0.1,0.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.1,0.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.1,0.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,none,0.2,0.0,97.33,97.07,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.2,0.0,97.33,97.07,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.2,0.0,97.33,97.07,0,5
+"CKD, 5 hospitals IID",random,none,0.3,0.0,97.5,96.53,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.3,0.0,97.5,96.53,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.3,0.0,97.5,96.53,0,5
+"CKD, 5 hospitals IID",random,none,0.4,0.0,96.0,95.73,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.4,0.0,96.0,95.73,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.4,0.0,96.0,95.73,0,5
+"CKD, 5 hospitals IID",random,none,0.5,0.0,96.67,95.47,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.5,0.0,96.67,95.47,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.5,0.0,96.67,95.47,0,5
+"CKD, 5 hospitals IID",random,none,0.6,0.0,94.83,95.47,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.6,100.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.6,100.0,97.17,96.8,0,5
+"CKD, 5 hospitals IID",random,none,0.7,0.0,96.0,95.2,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.7,100.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.7,100.0,97.17,96.8,0,5
+"CKD, 5 hospitals IID",random,none,0.8,0.0,94.67,94.67,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.8,100.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.8,100.0,97.17,96.8,0,5
+"CKD, 5 hospitals IID",random,none,0.9,0.0,94.33,94.4,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,0.9,100.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",0.9,100.0,97.17,96.8,0,5
+"CKD, 5 hospitals IID",random,none,1.0,0.0,93.17,93.6,0,5
+"CKD, 5 hospitals IID",random,E12 leave-one-out,1.0,100.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",random,"cross-checked, masked",1.0,100.0,97.17,96.8,0,5
+"CKD, 5 hospitals IID",targeted,none,0.1,0.0,97.33,96.27,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.1,0.0,97.33,96.27,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.1,0.0,97.33,96.27,0,5
+"CKD, 5 hospitals IID",targeted,none,0.2,0.0,97.33,96.27,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.2,0.0,97.33,96.27,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.2,0.0,97.33,96.27,0,5
+"CKD, 5 hospitals IID",targeted,none,0.3,0.0,96.83,95.47,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.3,0.0,96.83,95.47,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.3,0.0,96.83,95.47,0,5
+"CKD, 5 hospitals IID",targeted,none,0.4,0.0,96.33,95.2,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.4,0.0,96.33,95.2,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.4,0.0,96.33,95.2,0,5
+"CKD, 5 hospitals IID",targeted,none,0.5,0.0,96.33,94.93,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.5,0.0,96.33,94.93,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.5,0.0,96.33,94.93,0,5
+"CKD, 5 hospitals IID",targeted,none,0.6,0.0,94.83,92.8,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.6,0.0,94.83,92.8,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.6,0.0,94.83,92.8,0,5
+"CKD, 5 hospitals IID",targeted,none,0.7,0.0,94.67,92.27,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.7,20.0,96.0,93.87,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.7,0.0,94.67,92.27,0,5
+"CKD, 5 hospitals IID",targeted,none,0.8,0.0,94.0,90.67,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.8,60.0,96.33,94.67,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.8,40.0,96.0,94.4,0,5
+"CKD, 5 hospitals IID",targeted,none,0.9,0.0,93.5,90.93,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,0.9,80.0,96.67,95.47,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",0.9,60.0,95.5,94.13,0,5
+"CKD, 5 hospitals IID",targeted,none,1.0,0.0,93.33,89.87,0,5
+"CKD, 5 hospitals IID",targeted,E12 leave-one-out,1.0,100.0,97.5,96.8,0,5
+"CKD, 5 hospitals IID",targeted,"cross-checked, masked",1.0,100.0,97.17,96.8,0,5
+"CKD, Dirichlet 0.5",random,none,0.1,0.0,97.67,97.07,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.1,0.0,97.67,97.07,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.1,0.0,97.5,97.87,1,5
+"CKD, Dirichlet 0.5",random,none,0.2,0.0,97.33,96.53,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.2,0.0,97.33,96.53,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.2,0.0,97.33,96.53,0,5
+"CKD, Dirichlet 0.5",random,none,0.3,0.0,96.83,96.0,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.3,0.0,96.83,96.0,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.3,0.0,96.83,96.0,0,5
+"CKD, Dirichlet 0.5",random,none,0.4,0.0,95.5,94.13,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.4,0.0,95.5,94.13,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.4,0.0,95.5,94.13,0,5
+"CKD, Dirichlet 0.5",random,none,0.5,0.0,93.5,92.0,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.5,80.0,95.33,95.2,1,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.5,20.0,87.67,89.6,2,5
+"CKD, Dirichlet 0.5",random,none,0.6,0.0,91.83,90.4,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.6,100.0,96.67,96.0,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.6,40.0,80.5,79.47,3,5
+"CKD, Dirichlet 0.5",random,none,0.7,0.0,89.67,88.53,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.7,100.0,96.67,96.0,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.7,60.0,83.0,80.0,3,5
+"CKD, Dirichlet 0.5",random,none,0.8,0.0,86.33,85.07,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.8,100.0,96.0,96.27,1,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.8,60.0,86.0,83.73,1,5
+"CKD, Dirichlet 0.5",random,none,0.9,0.0,85.17,83.73,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,0.9,100.0,96.67,96.0,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",0.9,60.0,79.5,74.4,2,5
+"CKD, Dirichlet 0.5",random,none,1.0,0.0,79.67,78.13,0,5
+"CKD, Dirichlet 0.5",random,E12 leave-one-out,1.0,100.0,96.67,96.0,0,5
+"CKD, Dirichlet 0.5",random,"cross-checked, masked",1.0,60.0,76.33,72.27,2,5
+"CKD, Dirichlet 0.5",targeted,none,0.1,0.0,97.83,97.07,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.1,0.0,97.83,97.07,0,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.1,0.0,97.83,97.07,0,5
+"CKD, Dirichlet 0.5",targeted,none,0.2,0.0,96.67,95.2,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.2,0.0,96.67,95.2,0,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.2,0.0,96.67,95.2,0,5
+"CKD, Dirichlet 0.5",targeted,none,0.3,0.0,97.33,96.27,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.3,0.0,97.33,96.27,0,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.3,0.0,97.33,96.27,0,5
+"CKD, Dirichlet 0.5",targeted,none,0.4,0.0,95.33,93.6,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.4,0.0,95.33,93.6,0,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.4,0.0,95.33,93.6,0,5
+"CKD, Dirichlet 0.5",targeted,none,0.5,0.0,94.67,92.53,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.5,40.0,96.33,94.67,0,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.5,40.0,96.33,94.67,0,5
+"CKD, Dirichlet 0.5",targeted,none,0.6,0.0,93.33,90.13,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.6,40.0,95.17,93.07,0,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.6,40.0,95.17,93.07,0,5
+"CKD, Dirichlet 0.5",targeted,none,0.7,0.0,91.33,86.67,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.7,60.0,96.17,94.67,1,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.7,40.0,89.0,83.2,1,5
+"CKD, Dirichlet 0.5",targeted,none,0.8,0.0,88.67,82.67,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.8,60.0,95.67,93.87,1,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.8,40.0,89.5,84.0,1,5
+"CKD, Dirichlet 0.5",targeted,none,0.9,0.0,88.5,81.87,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,0.9,60.0,95.0,92.53,2,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",0.9,40.0,87.0,79.73,1,5
+"CKD, Dirichlet 0.5",targeted,none,1.0,0.0,85.67,77.33,0,5
+"CKD, Dirichlet 0.5",targeted,E12 leave-one-out,1.0,60.0,95.83,94.13,1,5
+"CKD, Dirichlet 0.5",targeted,"cross-checked, masked",1.0,40.0,85.5,77.33,1,5
+"Heart, 4 real sites",random,none,0.1,0.0,78.79,82.95,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.1,0.0,78.79,82.95,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.1,0.0,78.79,82.95,0,20
+"Heart, 4 real sites",random,none,0.2,0.0,78.19,82.31,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.2,0.0,78.19,82.31,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.2,0.0,78.19,82.31,0,20
+"Heart, 4 real sites",random,none,0.3,0.0,78.41,83.21,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.3,5.0,78.29,82.99,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.3,5.0,78.19,82.6,0,20
+"Heart, 4 real sites",random,none,0.4,0.0,77.58,81.46,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.4,0.0,77.58,81.46,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.4,5.0,76.06,80.91,1,20
+"Heart, 4 real sites",random,none,0.5,0.0,76.97,80.36,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.5,30.0,77.22,81.4,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.5,30.0,73.36,81.2,3,20
+"Heart, 4 real sites",random,none,0.6,0.0,75.05,79.64,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.6,95.0,78.03,82.08,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.6,70.0,70.0,80.39,4,20
+"Heart, 4 real sites",random,none,0.7,0.0,73.38,79.29,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.7,100.0,78.09,82.24,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.7,90.0,72.22,80.36,2,20
+"Heart, 4 real sites",random,none,0.8,0.0,71.68,76.69,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.8,100.0,78.09,82.24,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.8,80.0,69.58,79.42,4,20
+"Heart, 4 real sites",random,none,0.9,0.0,69.3,75.0,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,0.9,100.0,78.09,82.24,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",0.9,90.0,71.62,79.38,2,20
+"Heart, 4 real sites",random,none,1.0,0.0,67.82,72.82,0,20
+"Heart, 4 real sites",random,E12 leave-one-out,1.0,100.0,78.09,82.24,0,20
+"Heart, 4 real sites",random,"cross-checked, masked",1.0,90.0,71.37,78.83,2,20
+"Heart, 4 real sites",targeted,none,0.1,0.0,78.95,81.85,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.1,0.0,78.95,81.85,0,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.1,0.0,78.95,81.85,0,20
+"Heart, 4 real sites",targeted,none,0.2,0.0,78.74,80.45,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.2,0.0,78.74,80.45,0,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.2,0.0,78.74,80.45,0,20
+"Heart, 4 real sites",targeted,none,0.3,0.0,78.32,79.32,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.3,0.0,78.32,79.32,0,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.3,5.0,77.49,78.77,1,20
+"Heart, 4 real sites",targeted,none,0.4,0.0,77.8,77.18,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.4,5.0,77.94,77.5,0,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.4,10.0,76.12,73.7,4,20
+"Heart, 4 real sites",targeted,none,0.5,0.0,77.06,74.58,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.5,30.0,76.81,73.77,3,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.5,35.0,74.69,71.04,5,20
+"Heart, 4 real sites",targeted,none,0.6,0.0,76.84,73.47,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.6,50.0,77.78,76.49,1,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.6,50.0,72.18,69.42,6,20
+"Heart, 4 real sites",targeted,none,0.7,0.0,75.31,69.71,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.7,60.0,77.17,75.91,2,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.7,55.0,72.17,65.65,6,20
+"Heart, 4 real sites",targeted,none,0.8,0.0,74.4,67.14,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.8,60.0,73.52,67.4,9,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.8,65.0,72.31,68.02,5,20
+"Heart, 4 real sites",targeted,none,0.9,0.0,73.0,63.73,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,0.9,60.0,72.09,64.32,10,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",0.9,65.0,71.93,66.85,5,20
+"Heart, 4 real sites",targeted,none,1.0,0.0,71.77,61.17,0,20
+"Heart, 4 real sites",targeted,E12 leave-one-out,1.0,70.0,72.02,65.65,10,20
+"Heart, 4 real sites",targeted,"cross-checked, masked",1.0,65.0,71.25,65.58,5,20
