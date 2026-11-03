@@ -702,7 +702,7 @@ decision, not a better formula; we state it and do not claim to solve it.
 ## Prior art we build on
 
 Summing `H'H` and `H'T` across machines is not new: ELM* (Xin et al., *World Wide
-Web* 17, 2014) does it in MapReduce to scale ELM in a data centre. That setting is
+Web* 17, 2014, doi:10.1007/s11280-013-0236-2) does it in MapReduce to scale ELM in a data centre. That setting is
 trusted -- no privacy, no adversary, a single hidden layer. What this project adds
 is carrying the idea into an untrusted federation: through autoencoder layers and
 preprocessing, against poisoning, alongside secure aggregation, and measured against

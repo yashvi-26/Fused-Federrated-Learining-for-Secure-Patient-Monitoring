@@ -137,12 +137,15 @@ an attack changes.
 
 ### "Doesn't screening defeat the encryption?"
 
-Yes, and we say so on the future-work slide. Screening needs each hospital's A_k and
-B_k; secure aggregation exists to hide exactly those. Today you choose one or the
-other per deployment. Doing both -- screening inside a trusted enclave, or with
-zero-knowledge proofs -- is the open problem, and published work on
-Byzantine-resilient secure aggregation (So, Güler & Avestimehr, IEEE JSAC 2021)
-tackles the same tension.
+It did at mid-term; not any more. Plain screening reads each hospital's A_k and
+B_k, which secure aggregation hides. Cross-checked screening splits the hospitals
+into two groups, so the server only ever sees group sums, and scores each hospital
+against the *other* group's model. That score is linear in the hospital's own
+upload, so the scores have to add up to a number the server can compute, and a
+liar breaks the sum: caught in 80 of 80 runs. A rank test checks that no kept
+hospital can be solved for: 0 exposed in 200 runs. The cost: it needs about 10
+hospitals to match plain screening; at 4-5 it is weaker (FINDINGS, Improvement 7).
+Related work on the same tension: So, Güler & Avestimehr, IEEE JSAC 2021.
 
 ### "Is summing H'H and H'T your invention?"
 
@@ -231,11 +234,70 @@ external cohort and a regulatory pathway, both on the Future Work slide.
 
 ### "What would you do next, with another month?"
 
-Three things, in order: make screening work alongside secure aggregation, which is
-the real gap in our own method; a formal differential privacy analysis with a
-derived sensitivity bound so we can state an epsilon instead of just adding noise;
-and an external validation cohort, because every conclusion here rests on 400
-records.
+Three things, in order: verified hospital sizes, because an attacker that inflates
+its upload walks through screening (Limitation 2); a formal differential privacy
+analysis with a derived sensitivity bound so we can state an epsilon; and a
+detector for sick-to-healthy flips, which sign-based screening cannot see.
+
+---
+
+## End-term questions
+
+### "What did you do after the mid-term?"
+
+Four blocks, each in `decision.md` with its decisions: screening that works on
+masked uploads; four real hospitals instead of random splits (UCI Heart Disease);
+the federation over TCP with one process per hospital; and harder attackers. Each
+ended in a CSV, a figure and a FINDINGS section, including the parts that failed.
+
+### "How can the server check a score it cannot see the inputs of?"
+
+Linearity. Hospital k reports r_k = <beta_other, B_k>. The server knows beta_other
+and the group's sum B_group, so the honest reports must add up to
+<beta_other, B_group>. It never learns B_k, only that the reports are consistent
+with the uploads.
+
+### "Why integers mod 2^320 instead of ordinary float masks?"
+
+Float masks cancel only to about 1e-10, and the ridge solves amplified that to
+3.5e-3 on beta. Real secure aggregation works in modular integers; we encode every
+float exactly at a 2^200 scale, so masks cancel exactly and the masked upload is
+uniformly random.
+
+### "Why do you withhold an honest hospital? Isn't that throwing data away?"
+
+Yes, deliberately. If an attacker shares a group with one honest hospital,
+dropping the attacker turns the group sum into that hospital's own upload. We
+leave it out unblamed rather than expose it. At 10 hospitals this never happens.
+
+### "Did federation actually help any real hospital?"
+
+Cleveland: balanced accuracy 74.5 alone, 78.7 federated, 79.8 with its own
+threshold. VA Long Beach mostly needed the threshold: its specificity went from 25%
+to 41%. Switzerland has only 2-3 healthy test patients, so we do not claim
+anything about it.
+
+### "Why did you drop ca and thal? They are strong predictors."
+
+Three of the four hospitals almost never record them. Imputed, they become a
+constant at those sites, so they can encode which hospital rather than which
+patient. They help on a random split and hurt on Cleveland, the one site that
+records them, when the model is trained on the other three (70.3 vs 74.6).
+
+### "Is it really over a network?"
+
+Over TCP between separate OS processes, each loading only its own site, with
+masks agreed by Diffie-Hellman. Same model as in-process to 4e-12. We measured it on
+one machine, so we claim protocol cost, not Wi-Fi latency; the README has the
+multi-laptop commands.
+
+### "What attack beats your screening?"
+
+Three. Flipping under half the labels (noise, a few points of damage). Relabelling
+only sick patients as healthy: no screen catches it reliably on the heart sites,
+and it removes about 23 points of sensitivity. And inflating the upload: at 10x
+even a whole-site flip escapes, because our skew guard reads the inflated counts as
+too little evidence to judge.
 
 ---
 
@@ -246,8 +308,11 @@ Conceding a real limitation fast is worth more marks than defending it.
 * Our 98.33% is one seed on one split; the cross-validation figure is the honest
   summary, not the headline.
 * Plain exact aggregation is not Byzantine-robust; screening fixes it only while
-  honest hospitals hold the majority of each class, and not together with secure
-  aggregation.
+  honest hospitals hold the majority of each class, and on masked uploads only well
+  at around 10 hospitals.
+* Our own skew guard is exploitable by an attacker that inflates its upload; the
+  fix (verified sizes) is outside the protocol and we have not built it.
+* The multi-laptop run was not measured; the network numbers are localhost.
 * Summing H'H and H'T is known (ELM*, 2014). Our contribution is the federated,
   adversarial setting around it.
 * Exact Deep ELM-AE uses fewer rounds but more bytes than FedAvg.
