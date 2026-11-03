@@ -22,15 +22,32 @@ Full write-up with every number and its source: **[`docs/FINDINGS.md`](docs/FIND
 ```bash
 pip install -r requirements.txt
 
-python -m src.experiments --all   # 12 experiments, ~6 min -> results/*.csv
-python -m src.figures             # 11 figures -> results/*.png
+python -m src.experiments --all   # 20 experiments (E2-E22) -> results/*.csv
+python -m src.figures             # 15 figures -> results/*.png
 python ppt/build_ppt.py           # ppt/Minor_Project.pptx, built from those CSVs
 streamlit run app.py              # live demo
-pytest tests/                     # 44 browser tests against the demo (playwright install chromium)
+pytest tests/                     # 56 tests, 48 of them in a browser (playwright install chromium)
+python -m src.net local           # the federation over TCP: server + 4 hospital processes
 ```
 
-The UCI Chronic Kidney Disease dataset (400 records) downloads automatically on
-first run.
+Both data sets are in `data/`: UCI Chronic Kidney Disease (400 records) and UCI
+Heart Disease from four real hospitals (920 records, checksums in `decision.md`).
+
+### Across laptops
+
+One machine runs the server, each other machine one hospital, all on the same
+network and sharing the authkey (set `FL_AUTHKEY` on every machine):
+
+```bash
+python -m src.net server   --hospitals 4 --host 0.0.0.0 --port 6000
+python -m src.net hospital --data site:Cleveland     --server SERVER_IP:6000
+python -m src.net hospital --data site:Hungary       --server SERVER_IP:6000
+python -m src.net hospital --data site:Switzerland   --server SERVER_IP:6000
+python -m src.net hospital --data "site:VA Long Beach" --server SERVER_IP:6000
+```
+
+The transport pickles its messages, so use it only between machines you trust
+(a LAN demo, not the internet).
 
 ### Verifying correctness
 
@@ -43,23 +60,28 @@ python -m src.rtsdelm   # pseudoinverse solve, OS-ELM == batch (6e-14)
 python -m src.fl        # exact federated == centralised (1e-8), screening, robust aggregators
 python -m src.crypto    # masking (5e-13) and Paillier (9e-07) reconstruct the sum
 python -m src.attacks   # membership inference, poisoning
+python -m src.secure_screen  # screening on masked sums: exact, liars caught, nobody exposed
+python -m src.net check      # 4 hospital processes over TCP == in-process (4e-12), drop-out
 ```
 
 ## What is in here
 
 | Path | What it does |
 |---|---|
-| `src/data.py` | UCI CKD download, ARFF repair, pooled and federated preprocessing, IID and Dirichlet partitioners |
+| `src/data.py` | UCI CKD and Heart Disease loaders, ARFF repair, pooled and federated preprocessing, IID and Dirichlet partitioners |
 | `src/rtsdelm.py` | ELM, Deep ELM via autoencoders, OS-ELM, and the Adam-MLP reading of the paper |
 | `src/fl.py` | Exact sufficient-statistic aggregation, leave-one-out screening, FedAvg, FedProx, median, trimmed mean, Krum |
 | `src/crypto.py` | Pairwise additive masking (SecAgg) and Paillier homomorphic aggregation, instrumented |
-| `src/attacks.py` | Loss-threshold membership inference, label-flip poisoning, Gaussian perturbation |
+| `src/secure_screen.py` | Exact integer masking, and screening on masked sums (cross-checked groups, exposure audit) |
+| `src/net.py` | The federation over TCP: server and hospital processes, Diffie-Hellman mask seeds, drop-out |
+| `src/attacks.py` | Membership inference, record reconstruction, partial / targeted label flips |
 | `src/metrics.py` | Accuracy, miss rate, sensitivity, specificity, precision, F1, confusion matrix |
-| `src/experiments.py` | Runs E2–E12, writes `results/*.csv` |
-| `src/figures.py` | All 11 figures, read from the CSVs |
+| `src/experiments.py` | Runs E2–E22, writes `results/*.csv` |
+| `src/figures.py` | All 15 figures, read from the CSVs |
 | `app.py` | Streamlit demo: 5 hospital nodes, aggregation and skew controls, a poisoned hospital and screening, encryption, patient screening |
 | `ppt/build_ppt.py` | Generates the deck (14 slides + 2 backup) with speaker notes, numbers read from the CSVs at build time |
-| `docs/FINDINGS.md` | The six findings and six improvements, each traced to a file |
+| `docs/FINDINGS.md` | Six findings, nine improvements and two limitations, each traced to a file |
+| `decision.md` | The end-term plan, week by week, and every design decision with its reason |
 | `docs/QA_PREP.md` | Anticipated panel questions with answers |
 
 ## Results summary
@@ -112,6 +134,30 @@ means the labels are backwards, and the hospital is dropped. Label-flip attack,
 
 It fails when poisoned hospitals hold most of a class -- see FINDINGS, Improvement 5.
 
+**Screening without seeing an upload.** A single upload gives a hospital's records
+away (E13), so screening and secure aggregation looked like alternatives.
+Cross-checked screening runs on masked sums: each hospital is scored against the
+other half's model, the scores are bound to the uploads by a sum check, and a
+rank test confirms no kept hospital can be solved for. Lying attackers caught in
+80/80 runs, no honest hospital exposed in 200, and at 10 hospitals it matches
+unmasked screening (FINDINGS, Improvement 7).
+
+### Four real hospitals
+
+On UCI Heart Disease, split by the four sites that collected it: federation helps
+the sites whose case mix the others share, a per-site threshold fixes most of the
+base-rate shift at VA Long Beach, and screening raises no false alarm on an honest
+but very different site (Switzerland, 93.5% positive). Imputing columns a site
+never records looks better on a random split and is worse on an unseen hospital
+(FINDINGS, Improvement 8).
+
+### Over a real network
+
+One process per hospital over TCP, every upload masked with Diffie-Hellman-agreed
+seeds: same model as in-process to 4e-12, 0.4 s for the four sites, about 1.3 MB
+uploaded per hospital, and a mid-round drop-out costs one restarted round
+(FINDINGS, Improvement 9).
+
 **Preprocessing.** Means, variances and counts are sums too, so imputation and
 scaling federate exactly. Scaling each hospital alone, as the paper says, falls to
 83.83% under severe skew; summed statistics give 99.17% at every split.
@@ -128,16 +174,20 @@ scaling federate exactly. Scaling each hospital alone, as the paper says, falls 
 
 ## Limitations
 
-* 400 records from a single public cohort. No external validation. Nothing here
-  supports clinical deployment.
-* Screening assumes honest hospitals hold the majority of each class, and it needs
-  per-hospital statistics that secure aggregation hides. Doing both at once is open
-  work.
+* Two small public cohorts (400 and 920 records). Leave-one-site-out on the heart
+  sites is the only external validation. Nothing here supports clinical deployment.
+* Screening assumes honest hospitals hold the majority of each class. It catches
+  label flips past half a site's labels, not flips under half, not sick-to-healthy
+  flips, and not a hospital that inflates its upload (FINDINGS, Limitation 2).
+* Screening on masked sums needs about 10 hospitals to cost nothing; at 4-5 it
+  withholds honest data and can drop the wrong site.
 * Summing `H'H` and `H'T` across machines is known (ELM*, Xin et al. 2014); the
   contribution here is the federated, adversarial setting around it.
 * The noise experiments are a DP-style *mechanism*, not a DP *guarantee*: we report
   no ε, because calibrating one needs a sensitivity bound we have not derived.
-* The federated setting is simulated in-process. No network, no real edge hardware.
+* The networked federation is measured on one machine (localhost); no Wi-Fi
+  latency or multi-laptop timing is claimed. Drop-out is handled by restarting the
+  round, not by secret-shared mask recovery.
 
 ## Dependencies
 
@@ -149,4 +199,6 @@ learning framework — an ELM is one linear solve.
 
 Code in this repository: MIT. The source paper is CC-BY; its figures and tables are
 referenced for comparison and credited to the original authors. The UCI Chronic
-Kidney Disease dataset is from the UCI Machine Learning Repository (ID 336).
+Kidney Disease dataset is from the UCI Machine Learning Repository (ID 336); the
+Heart Disease dataset (Janosi, Steinbrunn, Pfisterer and Detrano) is UCI ID 45,
+CC BY 4.0.
