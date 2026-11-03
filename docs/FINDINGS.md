@@ -636,6 +636,69 @@ Stated plainly: the server is assumed honest-but-curious -- one that swapped the
 public keys it relays could unmask uploads -- and the transport pickles, so it is
 for machines that share the authkey (a LAN demo, not the internet).
 
+## Limitation 2 - what screening cannot stop
+
+Improvement 5 and E12 test the easiest attacker: a hospital that flips every label.
+E21 lets one attacker flip a fraction of its labels, either at random (noise) or
+targeted -- only its positives, relabelled healthy, the attack that hides disease.
+The *breaking point* is the smallest fraction caught in at least 80% of runs. The
+*rule-aware* attacker knows the zero cut-off and can compute its own score (under
+cross-checked screening it is even sent the reference model), so it flips the
+largest fraction that keeps it in. It is modelled as an oracle over the grid: per
+seed, the most damage done among fractions where it was not dropped, against the
+same seed with nobody attacking. 5 seeds; heart: each site attacks in turn
+(`results/e21_*.csv`).
+
+| Data | Flip | Breaking point, E12 | Breaking point, masked | Undetected damage (points): no screen | E12 | Masked |
+|---|---|---|---|---|---|---|
+| CKD, 5 hospitals IID | random | 60% | 60% | 5.0 | 2.2 | 2.2 (accuracy) |
+| CKD, 5 hospitals IID | targeted | 90% | 100% | 8.3 | 6.1 | 6.7 (sensitivity) |
+| CKD, Dirichlet 0.5 | random | 50% | never | 18.5 | 2.8 | 32.3 (accuracy) |
+| CKD, Dirichlet 0.5 | targeted | never | never | 20.3 | 5.9 | 21.6 (sensitivity) |
+| Heart, 4 real sites | random | 60% | 70% | 11.2 | 2.5 | 10.7 (accuracy) |
+| Heart, 4 real sites | targeted | never | never | 21.7 | 23.5 | 23.2 (sensitivity) |
+
+**Random flips** are caught once they pass half the labels, and that is the right
+place: under half, a flip is label noise, the hospital's labels still agree with
+the others on balance, and the damage it can do unseen is a few points. One row is
+worse than no screening: under masked screening on CKD Dirichlet 0.5 the
+attacker that stays in does 32.3 points of damage against 18.5 unscreened. With
+5 hospitals each group's reference holds only 2-3 of them; an attacker in one
+group skews the other group's scores, and the screen keeps the attacker while it
+drops or withholds honest hospitals -- the 5-hospital weakness of Improvement 7,
+seen again from the attacker's side.
+
+**Targeted flips are the real gap.** Relabelling sick patients as healthy moves
+only one class, so the hospital's score stays positive far longer. On the four
+heart sites no screen reaches 80% detection at any fraction, and the rule-aware
+attacker removes as much sensitivity under screening as with none. Screening
+checks that labels are not *backwards*; it cannot tell a hospital that misses
+disease from one whose patients are healthier.
+
+**Scaling** (E22, `results/e22_scaling.csv`). A hospital multiplies its
+final-round upload, counts included, as if it held more patients. Scores are per
+patient, so its sign does not change, and the sum check of Improvement 7 binds
+scores to uploads, not uploads to reality. Paired with a flip under the breaking
+point it amplifies damage nobody catches: CKD, 30% flipped, accuracy
+97.5 at 1x, 93.7 at 3x and
+83.5 at 10x, caught in 0% of runs.
+
+The worst case is ours. The "judgeable" guard of Improvement 5 skips a hospital
+when the others hold under a tenth of its records of some class -- added so that an
+honest hospital holding most of one class is not dropped under skew. A 10x upload
+claims ten times the records, so the others' evidence looks too small and the
+attacker is skipped: on the heart sites a *whole-site* flip at 10x is caught in
+0% of runs (100% at 1x and 3x) and accuracy falls to
+28.6%. A guard that protects honest outliers is also a door for
+an attacker who can make itself look like one.
+
+The fix is outside the protocol: hospital sizes must be checked against something
+the hospital cannot inflate (a registry of beds or admissions, an audit), or the
+guard must fail closed and accept dropping honest outliers. Either is a policy
+decision, not a better formula; we state it and do not claim to solve it.
+
+![What screening cannot stop](../results/fig_attacks.png)
+
 ## Prior art we build on
 
 Summing `H'H` and `H'T` across machines is not new: ELM* (Xin et al., *World Wide
@@ -661,6 +724,7 @@ the paper's weight averaging.
 | Each node preprocesses independently | Costs 14.5 points under skew. Summed statistics make preprocessing exact and free |
 | Encryption and SMPC protect the uploads | Under exact federation a single upload gives records away (E13). Cross-checked screening runs on masked sums: lies caught 80/80, nobody exposed, equal to unmasked screening at 10 hospitals |
 | Evaluated on one data set, split at random | On 4 real hospitals: federation helps the sites that share a case mix, a local threshold fixes base-rate shift, screening raises no false alarm; masked screening needs more than 4 sites |
+| Robust to poisoning | Whole-site flips yes; flips under half, sick-to-healthy flips and inflated uploads get through. The skew guard can be exploited by an attacker that inflates its counts |
 
 ### What holds up
 

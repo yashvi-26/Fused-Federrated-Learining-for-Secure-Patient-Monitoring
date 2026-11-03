@@ -244,21 +244,23 @@ authkey (a LAN demo, not the internet). Arrays go as raw bytes with a shape/dtyp
 Why: E12 only tests whole-site label flips, the easiest attacker to spot.
 
 ### Week 7
-- [ ] Partial flips: fraction 10, 20, 30, 40, 50% (`attacks.label_flip(fraction=)`),
-      1 and 2 attackers, CKD and heart data. Plot detection rate and accuracy against
-      flip fraction for plain LOO and cross-checked screening. State the breaking point
-      (smallest fraction detected in >= 80% of runs).
-- [ ] Note to check: at 50% a flip is pure label noise and scores sit near zero, so it
-      may be undetectable, and also mostly harmless. Measure both detection and damage.
+- [x] Partial flips 10-100%, random and targeted (only positives -> healthy), 1
+      attacker; CKD IID, CKD Dirichlet 0.5, heart (each site in turn). E21,
+      `results/e21_partial_flips.csv`.
+- [x] Breaking point (>= 80% caught): random flips 60% under E12 on CKD IID and
+      heart, 50% on CKD Dirichlet 0.5. Targeted flips: 90% on CKD IID, never on
+      the heart sites.
+- [x] At 50% a random flip is noise: scores sit near zero and the undetected
+      damage is a few points, as expected.
 
 ### Week 8
-- [ ] Rule-aware attacker: it knows the zero cut-off and can compute its own score
-      (under cross-checked screening it is sent `beta_other`), so it flips the largest
-      fraction that keeps its score >= 0. Measure the most damage it can do undetected.
-- [ ] Scaling attack: upload `c * A_k, c * B_k` (claims more patients). The score is
-      normalised by the reported `n_k`, so test whether that hides it. Possible fix: the
-      sum check on counts.
-- [ ] Figure + FINDINGS.md section ("what screening cannot stop").
+- [x] Rule-aware attacker (oracle over the grid, `results/e21_rule_aware.csv`):
+      targeted on heart removes ~23 points of sensitivity, same as no screening.
+- [x] Scaling (E22): at 10x a whole-site flip escapes E12 on the heart sites (0%
+      caught, accuracy 28.6): the skew guard reads inflated counts as
+      "too little evidence to judge". Fix is a policy outside the protocol (verified
+      sizes, or a fail-closed guard); stated, not solved.
+- [x] Figure `results/fig_attacks.png`, FINDINGS.md "Limitation 2".
 
 **Done when:** detection rate against flip fraction, with the breaking point stated,
 plus the rule-aware attacker's undetected damage.
@@ -295,4 +297,6 @@ plus the rule-aware attacker's undetected damage.
 | 22 Oct | At 4 hospitals, recommend plain leave-one-out screening and say privacy and screening still trade | Cross-checked screening dropped an honest site in 2/20 heart runs; E16 says it needs ~10 sites |
 | 22 Oct | Drop-out handled by restarting the round among survivors | Simplest correct recovery; secret-shared recovery is a protocol of its own |
 | 22 Oct | Preprocessing sums are masked too in the networked run | Column counts and sums per site are uploads like any other; no reason to leave them plain |
+| 22 Oct | Rule-aware attacker modelled as an oracle over the flip grid | An upper bound on undetected damage needs no attack algorithm, only the screen itself |
+| 22 Oct | Scaling vulnerability reported, not patched | The guard trades honest-outlier false alarms for an attack surface; which side to take is policy, and a patch would hide the trade |
 | 21 Oct | Network layer on stdlib `multiprocessing.connection`, not Flower | One-shot sufficient statistics do not fit Flower's FedAvg loop; no new dependency |
