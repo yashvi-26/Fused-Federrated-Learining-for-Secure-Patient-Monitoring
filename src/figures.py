@@ -477,6 +477,7 @@ def fig_attacks():
         for x, a, d in zip(h.scale, h.acc, h.detected_pct):
             bx.text(x, a + dy, f"caught {d:.0f}%", ha="center", fontsize=6, color=color)
     bx.set_xscale("log")
+    bx.set_xlim(0.7, 14)
     bx.set_xticks([1, 3, 10])
     bx.set_xticklabels(["1x", "3x", "10x"])
     bx.set_ylim(0, 100)
