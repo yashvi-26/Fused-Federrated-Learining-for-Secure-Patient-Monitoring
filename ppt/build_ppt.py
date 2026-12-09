@@ -267,7 +267,7 @@ def build():
     note(s, "Sources: Kovesdy, Kidney Int. Suppl. 2022; Singh et al., BMC Nephrology 2013 (SEEK); "
             "US CDC CKD Surveillance 2023; Dayan et al., Nat. Med. 2021; Pati et al., Nat. Commun. 2022.",
          top=6.85, size=10)
-    notes(s, "[0:50] CKD is common and silent, the tests that catch it are cheap, but "
+    notes(s, "[0:35] CKD is common and silent, the tests that catch it are cheap, but "
              "the records are locked in separate hospitals by law. Federated learning is "
              "the established answer -- EXAM and FeTS are real deployments. This paper "
              "proposes a particularly light federated model, which is why we chose it.")
@@ -358,7 +358,7 @@ def build():
             "says each node preprocesses alone (breaks under skew), and never says how the "
             "server rules out a bad hospital. Those three are where our work begins.",
          top=5.85, color=BLUE, size=14)
-    notes(s, "[0:50] Seven findings. Lead with one and two: the method is specified two "
+    notes(s, "[0:35] Seven findings. Lead with one and two: the method is specified two "
              "incompatible ways, and the headline is a training score. Then the three "
              "structural gaps at the bottom -- each becomes one of our contributions.")
 
@@ -387,13 +387,13 @@ def build():
         size=14)
     bullets(s, [
         "**Key fact:** the ridge solution needs the data only through two sums, A = SUM H_k'H_k and B = SUM H_k'T_k -- so summing uploads gives the **exact centralised model**. Same for each autoencoder layer, and for the mean/std used in preprocessing.",
-        "**Today the two protections are alternatives:** screening must see each upload, secure aggregation hides them. Combining them is the first end-term task.",
+        "**Both protections at once:** screening runs on masked group sums, so the server never holds one hospital's upload (results 6).",
         "**Rounds:** 4 training rounds + 1 for preprocessing. **Data:** UCI CKD, 400 patients, 24 features, 280 / 120 split.",
     ], top=4.95, size=14, height=2.3)
-    notes(s, "[1:00] Walk the diagram left to right. Each hospital turns its records into "
+    notes(s, "[0:45] Walk the diagram left to right. Each hospital turns its records into "
              "two small matrices. Then one of two routes: secure aggregation, where the "
              "server sees only the sum, or screening, where it sees each upload and can "
-             "drop a bad one -- not both yet. The server sums and solves once, then "
+             "drop a bad one -- and since the mid-term, both at once. The server sums and solves once, then "
              "broadcasts. The key fact on the first "
              "bullet is the whole idea: the solution depends on the data only through "
              "sums, so summing is exact, not approximate.")
@@ -426,7 +426,7 @@ def build():
         "**No tuned threshold.** Labels are coded +1 / -1, so zero means worse than a coin flip on that hospital.",
         "Uses only statistics already uploaded: no extra round, no raw data.",
     ], left=9.2, top=1.4, width=3.75, size=14, height=5.4)
-    notes(s, "[0:40] The algorithm on one slide. Rounds zero to four are the exact "
+    notes(s, "[0:25] The algorithm on one slide. Rounds zero to four are the exact "
              "federation. The screening loop is ours: for each hospital, fit the model "
              "on everyone else and ask whether it agrees with this hospital's labels. "
              "Negative agreement means the labels are backwards -- remove it, repeat.")
@@ -451,7 +451,7 @@ def build():
             ["Paillier is integer-only and slow", "Fixed-point 2^20; masking as cheap path"],
             ["400 records, one split", "50-fold CV with confidence intervals"]]
     table(s, rows, 5.35, 1.45, 7.5, 5.2, size=11, widths=[3.6, 3.9])
-    notes(s, "[0:45] Left: what exists. Right: the problems we actually hit. Pick two "
+    notes(s, "[0:30] Left: what exists. Right: the problems we actually hit. Pick two "
              "to say aloud -- the autoencoder layers looking impossible to federate, and "
              "discovering our own preprocessing was quietly pooling data.")
 
@@ -527,7 +527,7 @@ def build():
         f"**Measured Paillier cost, as time:** encrypting, summing and decrypting the uploads takes {ab.loc[1024].time_ratio / 1e6:.1f} million times as long as a plaintext sum at a 1024-bit key ({ab.loc[2048].time_ratio / 1e6:.1f} million at 2048-bit, extrapolated), versus the paper's +15% (1.15x). Bandwidth grows {ab.loc[1024].bandwidth_inflation_x:.0f}x too.",
         "**What does hold:** raw records never leave the hospital, and the server sees only the masked total. Both primitives verified correct to 5e-13 (masking) and 9e-07 (Paillier).",
     ], left=0.5, top=4.55, width=12.4, size=13, height=2.6)
-    notes(s, f"[0:35] Attack AUC stays between {auc_lo:.2f} and {auc_hi:.2f}, near chance, "
+    notes(s, f"[0:25] Attack AUC stays between {auc_lo:.2f} and {auc_hi:.2f}, near chance, "
              "with or without encryption. Encryption protects the upload, not the released "
              f"model. And Paillier takes about {ab.loc[1024].time_ratio / 1e6:.0f} million "
              "times as long as plain addition, not 15 percent longer -- a large multiple of "
@@ -544,7 +544,7 @@ def build():
         f"**Poisoning.** One malicious node in five costs FedAvg {poi[(poi.n_malicious == 0) & (poi.aggregation == 'fedavg')].iloc[0].test_acc - poi[(poi.n_malicious == 1) & (poi.aggregation == 'fedavg')].iloc[0].test_acc:.0f} points. At two in five every weight-based defence collapses (best {worst_fedavg2:.1f}%). Plain exact aggregation absorbs the attack too -- **Results 5 fixes that.**",
         f"**Real-time.** OS-ELM folds in one new patient in {seq.iloc[0].mean_latency_ms:.3f} ms versus {seq.iloc[0].batch_retrain_ms:.2f} ms to retrain -- {seq.iloc[0].speedup_vs_retrain:.0f}x, and exact, so accuracy is unchanged.",
     ], left=0.5, top=4.45, width=12.4, size=13, height=2.8)
-    notes(s, "[0:35] Three claims the paper made but never tested. Skew: averaging "
+    notes(s, "[0:25] Three claims the paper made but never tested. Skew: averaging "
              "becomes erratic, summing is invariant. Poisoning: two bad hospitals of five "
              "break every standard defence -- hold that thought for the next slide. "
              "Real-time: one patient folded in in a tenth of a millisecond.")
@@ -557,7 +557,7 @@ def build():
     bullets(s, [
         f"**Screening.** Two poisoned hospitals of five: **{iid2.exact_acc:.1f}% -> {iid2.screened_acc:.1f}%**, against {worst_fedavg2:.1f}% for the best weight-based defence. One poisoned under moderate skew: {d05_1.exact_acc:.1f}% -> {d05_1.screened_acc:.1f}%. With no attacker it excluded nobody in {honest_runs} of {honest_runs} runs ({honest_fp} false alarms) -- exactness kept.",
         "**Where it fails:** if poisoned hospitals hold most of a class they are the consensus, and screening can remove the honest side -- the honest-majority assumption every robust aggregator makes. "
-        f"**And single uploads leak records:** from its first-layer upload a curious server rebuilt every record of {(one.pct_recovered == 100).sum()} of {len(one)} hospitals ({(one_only.pct_recovered == 100).sum()} of {len(one_only)} from H'H alone); from the sum over all {rec_sum.n_records} patients, {rec_sum.pct_recovered:.0f}%. Screening reads single uploads, so today it cannot run under secure aggregation.",
+        f"**And single uploads leak records:** from its first-layer upload a curious server rebuilt every record of {(one.pct_recovered == 100).sum()} of {len(one)} hospitals ({(one_only.pct_recovered == 100).sum()} of {len(one_only)} from H'H alone); from the sum over all {rec_sum.n_records} patients, {rec_sum.pct_recovered:.0f}%. So screening now runs on masked sums instead (results 6).",
         f"**Preprocessing.** Scaling each hospital separately, as the paper says, falls to {pre_loc:.1f}% under severe skew. Summed statistics give {pre_fed:.1f}% at every split, nothing pooled (above {deep_acc:.2f} because a median is not a sum, so we impute with the mean).",
     ], left=0.5, top=4.35, width=12.4, size=12, height=3.0)
     notes(s, "[0:50] Our two additions. Left: screening rescues the model from two "
@@ -566,13 +566,69 @@ def build():
              "including that we rebuilt a whole hospital's records from its upload. "
              "Right: per-hospital scaling breaks under skew; summed statistics do not.")
 
+    # 13b ------------------------------------- results: since the mid-term
+    e16 = csv("e16_secure_screening")
+    cc = "Cross-checked groups (masked)"
+    lie = e16[(e16.screen == cc) & e16.attacker_lies]
+    self_lie = e16[(e16.screen == "Self-scored leave-one-out (masked)") & e16.attacker_lies
+                   & (e16.hospitals == 5) & (e16.split == "IID") & (e16.n_malicious == 2)]
+    cc_runs = e16[e16.screen == cc]
+    s = slide(prs, "Results 6 - Screening on masked uploads",
+              "The server sees only group sums; each hospital is judged by the other half")
+    picture(s, "fig_secure_screening", 0.5, 1.3, 12.3)
+    bullets(s, [
+        f"**Liars caught in {int(lie.cheat_detected.sum())}/{int(lie.runs.sum())} runs:** scores are linear in a hospital's own upload, so they must add up to a sum the server holds. Letting hospitals score themselves catches none -- {self_lie.acc.iloc[0]:.1f}% with two liars of five.",
+        f"**No honest hospital exposed in {int(cc_runs.runs.sum())} runs** (a rank test on every set the server summed). At 10 hospitals it matches unmasked screening; at 5 it withholds honest data to stay private.",
+    ], top=5.75, size=13, height=1.6)
+    notes(s, "[0:40] The mid-term's open problem. Split hospitals into two groups, sum each "
+             "under masks, score every hospital against the other group's model. A liar "
+             "breaks the sum check every time. Privacy is audited, not assumed. Cost: it "
+             "needs about ten hospitals to be free.")
+
+    e18, e19, e20 = csv("e18_heart_federation"), csv("e19_heart_screening"), csv("e20_network")
+
+    def h18(site, model, col):
+        return e18[(e18.site == site) & (e18.model == model)][col].iloc[0]
+    attacked = e19[e19.poisoned != "nobody"]
+    caught12 = int(attacked[attacked.screen == "E12 leave-one-out"].attacker_dropped.sum())
+    caughtcc = int(attacked[attacked.screen == "cross-checked, masked"].attacker_dropped.sum())
+    n_att = int(attacked[attacked.screen == "none"].runs.sum())
+    net4 = e20[e20.scenario == "4 real sites"]
+    s = slide(prs, "Results 7 - Four real hospitals, over a real network",
+              "UCI Heart Disease: Cleveland, Hungary, Switzerland, VA Long Beach (920 patients)")
+    picture(s, "fig_heart", 0.5, 1.3, 12.3)
+    bullets(s, [
+        f"**Federation helps the sites that share a case mix:** Cleveland {h18('Cleveland', 'alone', 'balanced_acc'):.1f} alone, {h18('Cleveland', 'federated', 'balanced_acc'):.1f} federated. A site threshold fixes base-rate shift: VA specificity {h18('VA Long Beach', 'federated', 'specificity'):.0f}% to {h18('VA Long Beach', 'federated + site threshold', 'specificity'):.0f}%. Screening drops no honest site; catches {caught12}/{n_att} poisoned (masked: {caughtcc}/{n_att}).",
+        f"**Over TCP, one process per hospital,** masks agreed by Diffie-Hellman: same model as in-process, {net4.train_s.iloc[0]:.2f} s for the four sites, {net4.bytes_up.sum() / 4 / 2**20:.1f} MB uploaded per hospital; a drop-out costs one restarted round.",
+    ], top=5.75, size=13, height=1.6)
+    notes(s, "[0:40] Real sites, not random splits. Federation helps Cleveland and Hungary; "
+             "VA needed its own threshold. No false alarm on Switzerland, the odd one out. "
+             "Then the same rounds over TCP, exact, under half a second.")
+
+    e21, e22 = csv("e21_rule_aware"), csv("e22_scaling")
+
+    def aw(ds, mode, scr, col):
+        return e21[(e21.dataset == ds) & (e21["mode"] == mode) & (e21.screen == scr)][col].iloc[0]
+    sc10 = e22[(e22.dataset == "Heart, 4 real sites") & (e22.screen == "E12 leave-one-out")
+               & (e22.flip == 1.0) & (e22.scale == 10.0)].iloc[0]
+    s = slide(prs, "Results 8 - What screening cannot stop",
+              "Harder attackers than a whole-site flip")
+    picture(s, "fig_attacks", 0.5, 1.35, 12.3)
+    bullets(s, [
+        f"**Random flips** are caught past half the labels (breaking point {aw('CKD, 5 hospitals IID', 'random', 'E12 leave-one-out', 'breaking_point'):.0%}); below it they are noise. **Sick relabelled healthy** mostly gets through: on the heart sites an attacker under the cut-off removes {aw('Heart, 4 real sites', 'targeted', 'E12 leave-one-out', 'undetected_sens_drop'):.0f} points of sensitivity.",
+        f"**Inflating the upload** walks through: at 10x a whole-site flip is caught in {sc10.detected_pct:.0f}% of runs ({sc10.acc:.1f}% accuracy) -- our skew guard reads it as too little evidence to judge. The fix is verified hospital sizes, outside the protocol.",
+    ], top=4.9, size=13, height=2.4)
+    notes(s, "[0:40] Say the failures yourself. Flips under half: noise. Sick to healthy: "
+             "screening checks labels are not backwards, it cannot see missed disease. "
+             "Inflated uploads exploit our own guard. We report it, we do not hide it.")
+
     # 14 ------------------------------------------------- conclusion & future
     s = slide(prs, "Conclusion and Future Work")
     bullets(s, [
         "**What held up.** A closed-form model is an excellent fit for federated healthcare: milliseconds per hospital, tiny uploads.",
         "**What did not.** The headline is a training score; the method is specified two ways; the precision, privacy and overhead figures could not be verified as reported.",
         f"**Our contribution.** Summing sufficient statistics makes federation exact: **{a2.test_acc:.2f} +/- {a2.test_acc_std:.2f}% across 5 hospitals in 4 rounds**, the model pooling would give; under severe skew weight averaging falls to {px('Dirichlet 0.1', 'naive averaging').test_acc_mean:.1f}%. Extended to preprocessing, and made robust by leave-one-out screening.",
-        "**Future work:** real hospitals, a real network, harder attackers -- the plan for the end-term is on the next slide.",
+        "**Since the mid-term:** screening on masked uploads, four real hospitals, the federation over TCP, and the attacks it cannot stop. **Next:** verified hospital sizes, a stated privacy epsilon, a detector for sick-to-healthy flips.",
     ], left=0.5, width=7.3, size=15)
     box(s, 8.1, 1.45, 4.75, 5.3,
         "What this gives the real world\n\n"
@@ -587,40 +643,6 @@ def build():
     notes(s, "[0:35] Close on the right-hand box: what this means outside the lab. "
              "Same model as pooling without pooling, cheap enough for a district "
              "hospital, and a bad site gets caught.")
-
-    # 15 ------------------------------------------------- plan for the end-term
-    s = slide(prs, "Conclusion and Future Work -- plan for the end-term",
-              "From simulated hospitals to real ones")
-    rows = [["When", "What", "Why it makes the work more real", "Done when"],
-            ["Weeks 1-2",
-             "Screening and secure aggregation together",
-             "A single upload gives a hospital's records away; today screening needs those single uploads",
-             "Screening that works on masked sums, or a clear negative result"],
-            ["Weeks 3-4",
-             "UCI Heart Disease: 4 real hospitals (Cleveland, Hungary, Switzerland, VA Long Beach), ~920 patients",
-             "Replaces simulated splits with sites that genuinely differ in patients and in what they record",
-             "Exact federation, screening and federated preprocessing re-run per real site"],
-            ["Weeks 5-6",
-             "Each hospital on its own laptop, uploads over the network (Flower or sockets)",
-             "Replaces the in-process simulator with real transport, delays and drop-outs",
-             "Live multi-laptop demo; measured bytes and latency"],
-            ["Weeks 7-8",
-             "Harder attackers: partial label flips (10-50%), an attacker who knows the rule",
-             "Today screening is tested only against whole-site flips, the easiest case",
-             "Detection rate vs flip fraction, with the breaking point stated"],
-            ["Final weeks",
-             "End-term report; reproducibility write-up if the guide approves",
-             "Turns the audit into something others can cite",
-             "Report submitted"]]
-    table(s, rows, 0.6, 1.45, 12.1, 4.9, size=12, highlight={1},
-          widths=[1.5, 3.9, 3.7, 3.0])
-    note(s, "Already done at mid-term: reproduction, audit, exact federation, screening, "
-            "federated preprocessing, demo. The end-term moves all of it onto real data and "
-            "a real network.", top=6.5, color=BLUE, size=13)
-    notes(s, "[0:25] The plan. Weeks one and two: the open problem, screening and secure "
-             "aggregation together, because one upload alone gives a hospital's records "
-             "away. Then real hospitals -- the UCI heart disease data already comes from "
-             "four separate sites -- then a real network, then harder attackers. Thank you.")
 
     # 16 ------------------------------------------------------------ backup
     s = slide(prs, "Backup - how to check any number in this deck")

@@ -5,6 +5,7 @@ pandas>=2.0
 matplotlib>=3.8
 seaborn>=0.13
 streamlit>=1.30
+cryptography>=42   # E24: ECDH (X25519), RSA-OAEP and OpenSSL DH alternatives
 phe>=1.5          # Paillier: additively homomorphic, the right primitive for FedAvg
 python-pptx>=0.6  # deck generation
 pytest>=8

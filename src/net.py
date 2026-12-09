@@ -100,19 +100,28 @@ def load_part(spec, test_size=0.30):
     return X.iloc[a], y[a], X.iloc[b], y[b]
 
 
-def hospital(spec, address, drop_at=None):
-    """Run one hospital. drop_at='layer1' exits mid-round to test drop-out."""
+def hospital(spec, address, drop_at=None, kx="dh"):
+    """Run one hospital. drop_at='layer1' exits mid-round to test drop-out.
+    kx picks how pair secrets are agreed: 'dh' (default), 'ecdh', 'rsa', 'rsa3072'
+    (see src/keyx.py)."""
+    from .keyx import KeyExchange
     Xtr, ytr, Xte, yte = load_part(spec)
     cols = list(Xtr.columns)
-    key = secrets.randbelow(P - 3) + 2
+    kex = KeyExchange(kx)
     conn = Client(address, authkey=AUTHKEY)
-    conn.send(("hello", spec, len(ytr), pow(G, key, P)))
+    conn.send(("hello", spec, len(ytr), kex.public(), kx))
     _, me, pubs = conn.recv()
-    shared = {j: pow(pub, key, P) for j, pub in pubs.items() if j != me}
+    incoming = None
+    if kex.interactive:                     # RSA key transport: one extra relayed round
+        conn.send(("keys", kex.outgoing(me, pubs)))
+        _, incoming = conn.recv()
+    shared = kex.agree(me, pubs, incoming)
+
+    active = list(pubs)  # survivors so far; a dropped hospital stays dropped
 
     def upload(tag, arr):
         """Send arr masked; redo with the survivors if the server says so."""
-        active, attempt = list(pubs), 0
+        attempt = 0
         while True:
             seeds = {j: _pair_seed(shared[j], me, j, f"{tag}:{attempt}")
                      for j in active if j != me}
@@ -120,7 +129,7 @@ def hospital(spec, address, drop_at=None):
             msg = conn.recv()
             if msg[0] != "redo":
                 return msg
-            active, attempt = msg[1], attempt + 1
+            active[:], attempt = msg[1], attempt + 1
 
     summ = client_summary(Xtr, cols, [])
     vec = np.concatenate([[summ["n"]], summ["count"], summ["s1"], summ["s2"]])
@@ -149,7 +158,8 @@ def hospital(spec, address, drop_at=None):
         Z, prev = _relu(Z @ v.T), h
     T = model._targets(ytr)
     _, model.beta = upload("beta", np.concatenate([(Z.T @ Z).ravel(), (Z.T @ T).ravel()]))
-    conn.send(("eval", float((model.predict(Zte) == yte).mean() * 100), len(yte)))
+    conn.send(("eval", float((model.predict(Zte) == yte).mean() * 100), len(yte),
+               {"keygen_s": kex.keygen_s, "agree_s": kex.agree_s}))
     conn.close()
 
 
@@ -162,14 +172,29 @@ def server(n_hospitals, host="127.0.0.1", port=6000, log=print):
         log(f"server: waiting for {n_hospitals} hospitals on {host}:{port}")
         conns, pubs, names = {}, {}, {}
         t0 = time.perf_counter()
+        scheme = "dh"
         for i in range(n_hospitals):
             c = lst.accept()
-            _, spec, n, pub = c.recv()
+            hello = c.recv()
+            spec, n, pub = hello[1:4]
+            scheme = hello[4] if len(hello) > 4 else "dh"
             conns[i], pubs[i], names[i] = c, pub, spec
             log(f"server: hospital {i} joined ({spec}, {n} patients)")
+        out["connect_s"] = time.perf_counter() - t0
+        t_kx = time.perf_counter()
         for i, c in conns.items():
             c.send(("setup", i, pubs))
-        out["connect_s"] = time.perf_counter() - t0
+        if scheme.startswith("rsa"):
+            # Key transport: relay each ciphertext to the hospital it is for.
+            inbox = {i: {} for i in conns}
+            for i, c in conns.items():
+                _, cts = c.recv()
+                for j, ct in cts.items():
+                    inbox[j][i] = ct
+            for i, c in conns.items():
+                c.send(("keys", inbox[i]))
+        out["kx_scheme"] = scheme
+        out["kx_relay_s"] = time.perf_counter() - t_kx
 
         def gather(tag):
             """One masked round. Returns the decoded total."""
@@ -217,8 +242,11 @@ def server(n_hospitals, host="127.0.0.1", port=6000, log=print):
         broadcast("beta", out["beta"])
         out["train_s"] = time.perf_counter() - t_train
         for i, c in conns.items():
-            _, acc, n_test = c.recv()
+            msg = c.recv()
+            acc, n_test = msg[1], msg[2]
             out["evals"][names[i]] = (acc, n_test)
+            if len(msg) > 3:
+                out.setdefault("kx_times", {})[names[i]] = msg[3]
             log(f"server: {names[i]} reports {acc:.2f}% on its {n_test} test patients")
             c.close()
     return out
@@ -284,12 +312,14 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=6000)
     ap.add_argument("--data", help="site:<name> or iid:<i>/<n>")
     ap.add_argument("--server", help="HOST:PORT")
+    ap.add_argument("--kx", default="dh", choices=["dh", "dh_ossl", "ecdh", "rsa", "rsa3072"],
+                    help="pair-secret scheme (hospitals must all use the same one)")
     a = ap.parse_args()
     if a.role == "server":
         server(a.hospitals, a.host, a.port)
     elif a.role == "hospital":
         host, port = a.server.rsplit(":", 1)
-        hospital(a.data, (host, int(port)))
+        hospital(a.data, (host, int(port)), kx=a.kx)
     elif a.role == "local":
         specs = ([f"site:{k}" for k in HEART_SITES] if a.hospitals == 4
                  else [f"iid:{i}/{a.hospitals}" for i in range(a.hospitals)])

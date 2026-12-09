@@ -1,0 +1,5 @@
+profile,prep,layer1,layer2,layer3,beta
+Loopback (no Wi-Fi hop),188.5,104.6,53.4,12.5,92.5
+"Router Wi-Fi, 5 GHz",190.8,199.3,117.7,35.1,100.8
+"Phone hotspot, 2.4 GHz",202.8,500.9,326.3,104.8,46.0
+Congested hotspot,215.2,1563.8,1063.8,351.0,138.8

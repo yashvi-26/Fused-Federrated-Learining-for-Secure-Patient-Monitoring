@@ -1,0 +1,161 @@
+profile,scenario,repeat,round,seconds,bytes_up,senders,restarts,train_s,wifi_up_bytes,wifi_down_bytes
+Loopback (no Wi-Fi hop),4 sites,0,prep,0.2176,6880,4,0,0.5699,2774719,198324
+Loopback (no Wi-Fi hop),4 sites,0,layer1,0.16,2908160,4,0,0.5699,2774719,198324
+Loopback (no Wi-Fi hop),4 sites,0,layer2,0.0743,1966080,4,0,0.5699,2774719,198324
+Loopback (no Wi-Fi hop),4 sites,0,layer3,0.0125,491520,4,0,0.5699,2774719,198324
+Loopback (no Wi-Fi hop),4 sites,0,beta,0.0925,174080,4,0,0.5699,2774719,198324
+Loopback (no Wi-Fi hop),4 sites,1,prep,0.1829,6880,4,0,0.4636,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,1,layer1,0.102,2908160,4,0,0.4636,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,1,layer2,0.0479,1966080,4,0,0.4636,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,1,layer3,0.0163,491520,4,0,0.4636,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,1,beta,0.0974,174080,4,0,0.4636,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,2,prep,0.1809,6880,4,0,0.4507,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,2,layer1,0.1046,2908160,4,0,0.4507,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,2,layer2,0.0534,1966080,4,0,0.4507,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,2,layer3,0.0083,491520,4,0,0.4507,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,2,beta,0.0931,174080,4,0,0.4507,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,3,prep,0.1885,6880,4,0,0.518,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,3,layer1,0.1315,2908160,4,0,0.518,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,3,layer2,0.07,1966080,4,0,0.518,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,3,layer3,0.023,491520,4,0,0.518,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,3,beta,0.0898,174080,4,0,0.518,2774719,198322
+Loopback (no Wi-Fi hop),4 sites,4,prep,0.2001,6880,4,0,0.4714,2774719,198320
+Loopback (no Wi-Fi hop),4 sites,4,layer1,0.1035,2908160,4,0,0.4714,2774719,198320
+Loopback (no Wi-Fi hop),4 sites,4,layer2,0.0484,1966080,4,0,0.4714,2774719,198320
+Loopback (no Wi-Fi hop),4 sites,4,layer3,0.011,491520,4,0,0.4714,2774719,198320
+Loopback (no Wi-Fi hop),4 sites,4,beta,0.0895,174080,4,0,0.4714,2774719,198320
+Loopback (no Wi-Fi hop),VA drops in layer 2,0,prep,0.1976,6880,4,0,0.5474,2608200,115412
+Loopback (no Wi-Fi hop),VA drops in layer 2,0,layer1,0.1076,2908160,4,0,0.5474,2608200,115412
+Loopback (no Wi-Fi hop),VA drops in layer 2,0,layer2,0.1237,2949120,3,1,0.5474,2608200,115412
+Loopback (no Wi-Fi hop),VA drops in layer 2,0,layer3,0.0152,368640,3,0,0.5474,2608200,115412
+Loopback (no Wi-Fi hop),VA drops in layer 2,0,beta,0.0891,130560,3,0,0.5474,2608200,115412
+Loopback (no Wi-Fi hop),VA drops in layer 2,1,prep,0.208,6880,4,0,0.5393,2608200,115414
+Loopback (no Wi-Fi hop),VA drops in layer 2,1,layer1,0.1466,2908160,4,0,0.5393,2608200,115414
+Loopback (no Wi-Fi hop),VA drops in layer 2,1,layer2,0.0677,2949120,3,1,0.5393,2608200,115414
+Loopback (no Wi-Fi hop),VA drops in layer 2,1,layer3,0.0126,368640,3,0,0.5393,2608200,115414
+Loopback (no Wi-Fi hop),VA drops in layer 2,1,beta,0.0917,130560,3,0,0.5393,2608200,115414
+Loopback (no Wi-Fi hop),VA drops in layer 2,2,prep,0.217,6880,4,0,0.5157,2608199,115410
+Loopback (no Wi-Fi hop),VA drops in layer 2,2,layer1,0.1068,2908160,4,0,0.5157,2608199,115410
+Loopback (no Wi-Fi hop),VA drops in layer 2,2,layer2,0.0755,2949120,3,1,0.5157,2608199,115410
+Loopback (no Wi-Fi hop),VA drops in layer 2,2,layer3,0.0092,368640,3,0,0.5157,2608199,115410
+Loopback (no Wi-Fi hop),VA drops in layer 2,2,beta,0.0883,130560,3,0,0.5157,2608199,115410
+"Router Wi-Fi, 5 GHz",4 sites,0,prep,0.1908,6880,4,0,0.6516,2774718,198320
+"Router Wi-Fi, 5 GHz",4 sites,0,layer1,0.1993,2908160,4,0,0.6516,2774718,198320
+"Router Wi-Fi, 5 GHz",4 sites,0,layer2,0.1121,1966080,4,0,0.6516,2774718,198320
+"Router Wi-Fi, 5 GHz",4 sites,0,layer3,0.0351,491520,4,0,0.6516,2774718,198320
+"Router Wi-Fi, 5 GHz",4 sites,0,beta,0.1008,174080,4,0,0.6516,2774718,198320
+"Router Wi-Fi, 5 GHz",4 sites,1,prep,0.183,6880,4,0,0.6544,2774719,198320
+"Router Wi-Fi, 5 GHz",4 sites,1,layer1,0.2025,2908160,4,0,0.6544,2774719,198320
+"Router Wi-Fi, 5 GHz",4 sites,1,layer2,0.1209,1966080,4,0,0.6544,2774719,198320
+"Router Wi-Fi, 5 GHz",4 sites,1,layer3,0.0329,491520,4,0,0.6544,2774719,198320
+"Router Wi-Fi, 5 GHz",4 sites,1,beta,0.1062,174080,4,0,0.6544,2774719,198320
+"Router Wi-Fi, 5 GHz",4 sites,2,prep,0.1931,6880,4,0,0.6791,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,2,layer1,0.2066,2908160,4,0,0.6791,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,2,layer2,0.1299,1966080,4,0,0.6791,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,2,layer3,0.0351,491520,4,0,0.6791,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,2,beta,0.0973,174080,4,0,0.6791,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,3,prep,0.1872,6880,4,0,0.6091,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,3,layer1,0.1594,2908160,4,0,0.6091,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,3,layer2,0.1098,1966080,4,0,0.6091,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,3,layer3,0.0358,491520,4,0,0.6091,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,3,beta,0.1071,174080,4,0,0.6091,2774719,198322
+"Router Wi-Fi, 5 GHz",4 sites,4,prep,0.193,6880,4,0,0.6463,2774720,198326
+"Router Wi-Fi, 5 GHz",4 sites,4,layer1,0.1929,2908160,4,0,0.6463,2774720,198326
+"Router Wi-Fi, 5 GHz",4 sites,4,layer2,0.1177,1966080,4,0,0.6463,2774720,198326
+"Router Wi-Fi, 5 GHz",4 sites,4,layer3,0.0381,491520,4,0,0.6463,2774720,198326
+"Router Wi-Fi, 5 GHz",4 sites,4,beta,0.0978,174080,4,0,0.6463,2774720,198326
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,0,prep,0.1927,6880,4,0,0.6768,2608199,115412
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,0,layer1,0.2016,2908160,4,0,0.6768,2608199,115412
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,0,layer2,0.1433,2949120,3,1,0.6768,2608199,115412
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,0,layer3,0.0256,368640,3,0,0.6768,2608199,115412
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,0,beta,0.0973,130560,3,0,0.6768,2608199,115412
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,1,prep,0.1932,6880,4,0,0.6449,2608201,115416
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,1,layer1,0.1861,2908160,4,0,0.6449,2608201,115416
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,1,layer2,0.1379,2949120,3,1,0.6449,2608201,115416
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,1,layer3,0.022,368640,3,0,0.6449,2608201,115416
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,1,beta,0.0967,130560,3,0,0.6449,2608201,115416
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,2,prep,0.1964,6880,4,0,0.6609,2608200,115414
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,2,layer1,0.1919,2908160,4,0,0.6609,2608200,115414
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,2,layer2,0.1401,2949120,3,1,0.6609,2608200,115414
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,2,layer3,0.0233,368640,3,0,0.6609,2608200,115414
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,2,beta,0.0986,130560,3,0,0.6609,2608200,115414
+"Phone hotspot, 2.4 GHz",4 sites,0,prep,0.2067,6880,4,0,1.2027,2774719,198320
+"Phone hotspot, 2.4 GHz",4 sites,0,layer1,0.5052,2908160,4,0,1.2027,2774719,198320
+"Phone hotspot, 2.4 GHz",4 sites,0,layer2,0.3263,1966080,4,0,1.2027,2774719,198320
+"Phone hotspot, 2.4 GHz",4 sites,0,layer3,0.1048,491520,4,0,1.2027,2774719,198320
+"Phone hotspot, 2.4 GHz",4 sites,0,beta,0.0465,174080,4,0,1.2027,2774719,198320
+"Phone hotspot, 2.4 GHz",4 sites,1,prep,0.1888,6880,4,0,1.181,2774719,198324
+"Phone hotspot, 2.4 GHz",4 sites,1,layer1,0.5009,2908160,4,0,1.181,2774719,198324
+"Phone hotspot, 2.4 GHz",4 sites,1,layer2,0.3246,1966080,4,0,1.181,2774719,198324
+"Phone hotspot, 2.4 GHz",4 sites,1,layer3,0.1033,491520,4,0,1.181,2774719,198324
+"Phone hotspot, 2.4 GHz",4 sites,1,beta,0.0449,174080,4,0,1.181,2774719,198324
+"Phone hotspot, 2.4 GHz",4 sites,2,prep,0.2028,6880,4,0,1.1884,2774719,198322
+"Phone hotspot, 2.4 GHz",4 sites,2,layer1,0.4775,2908160,4,0,1.1884,2774719,198322
+"Phone hotspot, 2.4 GHz",4 sites,2,layer2,0.3329,1966080,4,0,1.1884,2774719,198322
+"Phone hotspot, 2.4 GHz",4 sites,2,layer3,0.1065,491520,4,0,1.1884,2774719,198322
+"Phone hotspot, 2.4 GHz",4 sites,2,beta,0.0471,174080,4,0,1.1884,2774719,198322
+"Phone hotspot, 2.4 GHz",4 sites,3,prep,0.1873,6880,4,0,1.1738,2774720,198324
+"Phone hotspot, 2.4 GHz",4 sites,3,layer1,0.4954,2908160,4,0,1.1738,2774720,198324
+"Phone hotspot, 2.4 GHz",4 sites,3,layer2,0.3275,1966080,4,0,1.1738,2774720,198324
+"Phone hotspot, 2.4 GHz",4 sites,3,layer3,0.1031,491520,4,0,1.1738,2774720,198324
+"Phone hotspot, 2.4 GHz",4 sites,3,beta,0.0452,174080,4,0,1.1738,2774720,198324
+"Phone hotspot, 2.4 GHz",4 sites,4,prep,0.2047,6880,4,0,1.2014,2774718,198320
+"Phone hotspot, 2.4 GHz",4 sites,4,layer1,0.5113,2908160,4,0,1.2014,2774718,198320
+"Phone hotspot, 2.4 GHz",4 sites,4,layer2,0.3177,1966080,4,0,1.2014,2774718,198320
+"Phone hotspot, 2.4 GHz",4 sites,4,layer3,0.1081,491520,4,0,1.2014,2774718,198320
+"Phone hotspot, 2.4 GHz",4 sites,4,beta,0.046,174080,4,0,1.2014,2774718,198320
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,0,prep,0.2056,6880,4,0,1.1984,2608200,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,0,layer1,0.5155,2908160,4,0,1.1984,2608200,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,0,layer2,0.349,2949120,3,1,1.1984,2608200,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,0,layer3,0.07,368640,3,0,1.1984,2608200,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,0,beta,0.0464,130560,3,0,1.1984,2608200,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,1,prep,0.1946,6880,4,0,1.168,2608201,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,1,layer1,0.4846,2908160,4,0,1.168,2608201,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,1,layer2,0.3598,2949120,3,1,1.168,2608201,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,1,layer3,0.0699,368640,3,0,1.168,2608201,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,1,beta,0.0448,130560,3,0,1.168,2608201,115414
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,2,prep,0.2096,6880,4,0,1.1695,2608200,115416
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,2,layer1,0.4778,2908160,4,0,1.1695,2608200,115416
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,2,layer2,0.3447,2949120,3,1,1.1695,2608200,115416
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,2,layer3,0.0682,368640,3,0,1.1695,2608200,115416
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,2,beta,0.0503,130560,3,0,1.1695,2608200,115416
+Congested hotspot,4 sites,0,prep,0.223,6880,4,0,3.3862,2774719,198322
+Congested hotspot,4 sites,0,layer1,1.577,2908160,4,0,3.3862,2774719,198322
+Congested hotspot,4 sites,0,layer2,1.0684,1966080,4,0,3.3862,2774719,198322
+Congested hotspot,4 sites,0,layer3,0.36,491520,4,0,3.3862,2774719,198322
+Congested hotspot,4 sites,0,beta,0.1293,174080,4,0,3.3862,2774719,198322
+Congested hotspot,4 sites,1,prep,0.1993,6880,4,0,3.3245,2774720,198324
+Congested hotspot,4 sites,1,layer1,1.5603,2908160,4,0,3.3245,2774720,198324
+Congested hotspot,4 sites,1,layer2,1.0638,1966080,4,0,3.3245,2774720,198324
+Congested hotspot,4 sites,1,layer3,0.3407,491520,4,0,3.3245,2774720,198324
+Congested hotspot,4 sites,1,beta,0.1456,174080,4,0,3.3245,2774720,198324
+Congested hotspot,4 sites,2,prep,0.2144,6880,4,0,3.3737,2774718,198320
+Congested hotspot,4 sites,2,layer1,1.5994,2908160,4,0,3.3737,2774718,198320
+Congested hotspot,4 sites,2,layer2,1.0584,1966080,4,0,3.3737,2774718,198320
+Congested hotspot,4 sites,2,layer3,0.351,491520,4,0,3.3737,2774718,198320
+Congested hotspot,4 sites,2,beta,0.1384,174080,4,0,3.3737,2774718,198320
+Congested hotspot,4 sites,3,prep,0.2152,6880,4,0,3.3618,2774718,198320
+Congested hotspot,4 sites,3,layer1,1.5638,2908160,4,0,3.3618,2774718,198320
+Congested hotspot,4 sites,3,layer2,1.0663,1966080,4,0,3.3618,2774718,198320
+Congested hotspot,4 sites,3,layer3,0.3552,491520,4,0,3.3618,2774718,198320
+Congested hotspot,4 sites,3,beta,0.1388,174080,4,0,3.3618,2774718,198320
+Congested hotspot,4 sites,4,prep,0.224,6880,4,0,3.3311,2774719,198324
+Congested hotspot,4 sites,4,layer1,1.5583,2908160,4,0,3.3311,2774719,198324
+Congested hotspot,4 sites,4,layer2,1.0401,1966080,4,0,3.3311,2774719,198324
+Congested hotspot,4 sites,4,layer3,0.3504,491520,4,0,3.3311,2774719,198324
+Congested hotspot,4 sites,4,beta,0.1416,174080,4,0,3.3311,2774719,198324
+Congested hotspot,VA drops in layer 2,0,prep,0.2234,6880,4,0,3.2829,2608199,115414
+Congested hotspot,VA drops in layer 2,0,layer1,1.6119,2908160,4,0,3.2829,2608199,115414
+Congested hotspot,VA drops in layer 2,0,layer2,1.1013,2949120,3,1,3.2829,2608199,115414
+Congested hotspot,VA drops in layer 2,0,layer3,0.2384,368640,3,0,3.2829,2608199,115414
+Congested hotspot,VA drops in layer 2,0,beta,0.0983,130560,3,0,3.2829,2608199,115414
+Congested hotspot,VA drops in layer 2,1,prep,0.214,6880,4,0,3.2283,2608200,115412
+Congested hotspot,VA drops in layer 2,1,layer1,1.5698,2908160,4,0,3.2283,2608200,115412
+Congested hotspot,VA drops in layer 2,1,layer2,1.1081,2949120,3,1,3.2283,2608200,115412
+Congested hotspot,VA drops in layer 2,1,layer3,0.2304,368640,3,0,3.2283,2608200,115412
+Congested hotspot,VA drops in layer 2,1,beta,0.0929,130560,3,0,3.2283,2608200,115412
+Congested hotspot,VA drops in layer 2,2,prep,0.2184,6880,4,0,3.2324,2608200,115412
+Congested hotspot,VA drops in layer 2,2,layer1,1.5746,2908160,4,0,3.2324,2608200,115412
+Congested hotspot,VA drops in layer 2,2,layer2,1.1096,2949120,3,1,3.2324,2608200,115412
+Congested hotspot,VA drops in layer 2,2,layer3,0.2255,368640,3,0,3.2324,2608200,115412
+Congested hotspot,VA drops in layer 2,2,beta,0.0946,130560,3,0,3.2324,2608200,115412

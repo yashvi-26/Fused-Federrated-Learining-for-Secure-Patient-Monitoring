@@ -1,0 +1,11 @@
+profile,scheme,runs,security_bits,kx_hospital_ms,kx_wall_ms,train_s,max_beta_diff,acc_identical
+Loopback (no Wi-Fi hop),dh,5,112,178.51,0.17,0.408,1.0953460360951794e-12,True
+Loopback (no Wi-Fi hop),dh_ossl,5,112,7.59,0.15,0.264,1.0953460360951794e-12,True
+Loopback (no Wi-Fi hop),ecdh,5,128,12.49,0.21,0.277,1.0953460360951794e-12,True
+Loopback (no Wi-Fi hop),rsa,5,112,82.06,5.73,0.258,1.0953460360951794e-12,True
+Loopback (no Wi-Fi hop),rsa3072,5,128,339.05,4.36,0.265,1.0953460360951794e-12,True
+"Phone hotspot, 2.4 GHz",dh,5,112,178.24,0.16,1.105,1.0953460360951794e-12,True
+"Phone hotspot, 2.4 GHz",dh_ossl,5,112,7.29,0.16,0.973,1.0953460360951794e-12,True
+"Phone hotspot, 2.4 GHz",ecdh,5,128,9.9,0.15,0.961,1.0953460360951794e-12,True
+"Phone hotspot, 2.4 GHz",rsa,5,112,137.5,17.22,0.952,1.0953460360951794e-12,True
+"Phone hotspot, 2.4 GHz",rsa3072,5,128,207.13,18.14,0.982,1.0953460360951794e-12,True

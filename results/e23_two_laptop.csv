@@ -1,0 +1,9 @@
+profile,scenario,runs,train_s_median,train_s_min,train_s_max,wifi_MB_per_run,max_beta_diff_vs_reference,acc_Cleveland,acc_Hungary,acc_Switzerland,acc_VA Long Beach
+Loopback (no Wi-Fi hop),4 sites,5,0.471,0.451,0.57,2.973,1.0953460360951794e-12,79.12,82.02,91.89,70.0
+Loopback (no Wi-Fi hop),VA drops in layer 2,3,0.539,0.516,0.547,2.724,8.990885293214124e-13,73.63,80.9,89.19,
+"Router Wi-Fi, 5 GHz",4 sites,5,0.652,0.609,0.679,2.973,1.0953460360951794e-12,79.12,82.02,91.89,70.0
+"Router Wi-Fi, 5 GHz",VA drops in layer 2,3,0.661,0.645,0.677,2.724,8.990885293214124e-13,73.63,80.9,89.19,
+"Phone hotspot, 2.4 GHz",4 sites,5,1.188,1.174,1.203,2.973,1.0953460360951794e-12,79.12,82.02,91.89,70.0
+"Phone hotspot, 2.4 GHz",VA drops in layer 2,3,1.169,1.168,1.198,2.724,8.990885293214124e-13,73.63,80.9,89.19,
+Congested hotspot,4 sites,5,3.362,3.324,3.386,2.973,1.0953460360951794e-12,79.12,82.02,91.89,70.0
+Congested hotspot,VA drops in layer 2,3,3.232,3.228,3.283,2.724,8.990885293214124e-13,73.63,80.9,89.19,

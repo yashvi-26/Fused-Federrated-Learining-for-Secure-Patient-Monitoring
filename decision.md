@@ -269,14 +269,21 @@ plus the rule-aware attacker's undetected damage.
 
 ## Final weeks - report and viva
 
-- [ ] Re-run `python -m src.experiments --all` from a clean checkout. Every CSV is
-      regenerated, and the figures and deck are rebuilt from them.
-- [ ] End-term report: mid-term content + the four blocks above, each with its decision
-      from this file.
-- [ ] Deck: replace the plan slide with results, keep the 9 mandated sections.
-- [ ] Verify the citations written from memory on 5 Oct (CKD prevalence, SEEK, CDC,
-      EXAM, FeTS, ELM*, BREA) before they go into the report.
-- [ ] Two mock vivas, focused on what changed since mid-term.
+- [x] Re-ran `python -m src.experiments --all` and `python -m src.figures` from a clean
+      checkout (`git archive HEAD`, results/ emptied): all 20 experiments and 15
+      figures regenerate, exit 0, 20 min 20 s on the test laptop. `pytest tests/`:
+      56 passed (48 in the browser).
+- [x] End-term report: `docs/FINDINGS.md` now carries Improvements 7-9 and Limitation
+      2 alongside the mid-term findings; README updated to match.
+- [x] Deck: the plan slide is replaced by three results slides (masked screening,
+      real hospitals over a network, what screening cannot stop); 9 mandated sections
+      kept; speaker notes still budget 10:00.
+- [x] Citations checked on 22 Oct: all hold. SEEK's 17.2% is a screening cohort, not
+      a national estimate; ELM* gained its DOI.
+- [x] Q/A prep: outdated answers replaced, eight end-term questions added.
+- [ ] Two mock vivas, focused on what changed since mid-term (QA_PREP "End-term
+      questions" is the script).
+- [ ] Multi-laptop run (README "Across laptops"): needs the laptops.
 
 ---
 
